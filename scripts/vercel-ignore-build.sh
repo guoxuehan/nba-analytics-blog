@@ -1,0 +1,22 @@
+#!/bin/bash
+# Vercel の「Ignored Build Step」。終了コード 0 = ビルドしない、1 = ビルドする。
+# デプロイは1回ごとに数十MBの保存容量を使う（無料枠は10GB）。サイトの見た目に関係しない変更ではビルドしない。
+
+# 記事PR（article/*）はプレビュー不要。記事は Supabase から表示するので、ブランチのプレビューは記事を映さない
+if [[ "$VERCEL_GIT_COMMIT_REF" == article/* ]]; then
+  echo "記事PRのためビルドしません"
+  exit 0
+fi
+
+# 直前のコミットとの差分が、サイトの表示に使わないファイルだけならビルドしない
+#   content/  記事の原稿・取材メモ（表示は Supabase から）
+#   scripts/ .github/ .claude/ docs/  編集部の自動化と文書
+if git rev-parse --verify -q HEAD^ >/dev/null; then
+  if git diff --quiet HEAD^ HEAD -- . ':(exclude)content' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)docs' ':(exclude)*.md'; then
+    echo "表示に関係しない変更だけのためビルドしません"
+    exit 0
+  fi
+fi
+
+echo "ビルドします"
+exit 1
