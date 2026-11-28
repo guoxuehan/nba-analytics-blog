@@ -1,0 +1,59 @@
+name: "図版: 過去の期間の集計（比較用・1回だけ）"
+
+# 「最後まで分からない」を昨季と比べるため、昨季（2025-26）のレギュラーシーズンとプレーオフを集計する。
+# 結果は data/viz/*-2025-26-regular.json / *-2025-26-playoffs.json に保存する。
+# このファイルを変えた push か、手動で起動する。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/viz-backfill.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: viz-backfill-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: 昨季のプレーオフ
+        run: npx tsx scripts/viz/fetch-play-by-play.ts
+        env:
+          PBP_FROM: '2026-04-10'
+          PBP_TO: '2026-06-30'
+          PBP_SEASON_TYPE: '3'
+          PBP_SUFFIX: 2025-26-playoffs
+
+      - name: 昨季のレギュラーシーズン
+        run: npx tsx scripts/viz/fetch-play-by-play.ts
+        env:
+          PBP_FROM: '2025-10-15'
+          PBP_TO: '2026-04-20'
+          PBP_SEASON_TYPE: '2'
+          PBP_SUFFIX: 2025-26-regular
+
+      - name: 集計結果をコミット
+        run: |
+          if [ -n "$(git status --porcelain data/viz/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add data/viz/
+            git commit -m "図版: 昨季（2025-26）の集計を追加"
+            git push
+          else
+            echo "変更なし"
+          fi
