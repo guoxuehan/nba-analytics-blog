@@ -39,6 +39,8 @@ type Pitch = {
   title: string
   category: (typeof CATEGORIES)[number]
   focus: string
+  hypothesis: string
+  test: string
   angle: string
   why_now: string
   writer_brief: string
@@ -55,7 +57,7 @@ const PITCH_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'title', 'category', 'focus', 'angle', 'why_now', 'writer_brief', 'facts'],
+        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'angle', 'why_now', 'writer_brief', 'facts'],
         properties: {
           kind: {
             type: 'string',
@@ -65,6 +67,14 @@ const PITCH_SCHEMA = {
           title: { type: 'string', description: '仮タイトル（30〜40字）' },
           category: { type: 'string', enum: [...CATEGORIES] },
           focus: { type: 'string', description: '中心となるチーム名または選手名（日本語）' },
+          hypothesis: {
+            type: 'string',
+            description: '検証する仮説（1〜2文）。多くのファンが信じている通念や、素直に予想される答え（例:「プレーオフは最後まで接戦が多い」）',
+          },
+          test: {
+            type: 'string',
+            description: '仮説の確かめ方（1〜2文）。何と何を、どの数字で比べるか。取材データのどの行で確かめられるか',
+          },
           angle: { type: 'string', description: '記事が立てる1つの問いと切り口（2〜3文）' },
           why_now: { type: 'string', description: '今日出す理由（1〜2文）' },
           writer_brief: { type: 'string', description: 'ライターへの具体的な指示（3〜5文）' },
@@ -170,6 +180,12 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
     '> 📰 記者が提出した企画候補です。編集長が審査し、採用されるとライターが執筆します。',
     '',
     `**種類**: ${p.kind === 'evergreen' ? '定番（データ・歴史・解説）' : '速報（今日の出来事）'} / **カテゴリ**: \`${p.category}\` / **主役**: ${p.focus}`,
+    '',
+    '## 仮説',
+    p.hypothesis,
+    '',
+    '## 検証の方法',
+    p.test,
     '',
     '## 切り口',
     p.angle,
