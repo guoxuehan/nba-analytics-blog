@@ -34,19 +34,23 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 /** 文中の数字（「48.0%」と「48%」は同じとみなす） */
 const numbersIn = (text: string) => new Set((text.match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(parseFloat(n))))
+/** 文中のキーワード（3文字以上のカタカナ語と、2文字以上の漢字の並び） */
+const wordsIn = (text: string) => new Set(text.match(/[ァ-ヶー]{3,}|[一-龥]{2,}/g) ?? [])
 
 /**
- * サムネイルに使う図を選ぶ。記事タイトルと共通の数字が多い図を選び（作品型の図は1点加点）、
- * 同点なら本文で先に出てくる図にする。タイトルの数字と違う数字が大きく載った図は、読者を混乱させるため
+ * サムネイルに使う図を選ぶ。記事タイトルと共通の数字（2点）とキーワード（1点）が多い図を選び
+ * （作品型の図は0.5点加点。同点の比較図には勝たない）、同点なら本文で先に出てくる図にする。
+ * タイトルと関係の薄い図や、タイトルと違う数字が大きく載った図は、読者を混乱させるため
  */
 function pickFigure(title: string, body: string): { markup: string; title: string } | null {
   const candidates: { el: React.ReactElement; at: number; bonus: number }[] = []
-  for (const m of body.matchAll(new RegExp(VIZ_LINE.source, 'gm'))) candidates.push({ el: <VizBlock name={m[1]} />, at: m.index!, bonus: 1 })
+  for (const m of body.matchAll(new RegExp(VIZ_LINE.source, 'gm'))) candidates.push({ el: <VizBlock name={m[1]} />, at: m.index!, bonus: 0.5 })
   for (const m of body.matchAll(new RegExp(CHART_BLOCK.source, 'gm'))) {
     const r = parseChart(m[1])
     if ('spec' in r) candidates.push({ el: <ArticleChart spec={r.spec} />, at: m.index!, bonus: 0 })
   }
   const want = numbersIn(title)
+  const wantWords = wordsIn(title)
   let best: { markup: string; title: string; score: number; at: number } | null = null
   for (const c of candidates) {
     const markup = renderToStaticMarkup(c.el)
@@ -55,7 +59,8 @@ function pickFigure(title: string, body: string): { markup: string; title: strin
     // 時計図の中央の数字のように、見出し以外で大きく出る数字も比べる
     const hero = markup.match(/class="viz-clock-hero"[^>]*>([^<]*)<!-- -->([^<]*)</)
     const shown = new Set([...numbersIn(figTitle), ...numbersIn(hero ? hero[1] + hero[2] : '')])
-    const score = [...shown].filter((n) => want.has(n)).length + c.bonus
+    const score =
+      [...shown].filter((n) => want.has(n)).length * 2 + [...wordsIn(figTitle)].filter((w) => wantWords.has(w)).length + c.bonus
     if (!best || score > best.score || (score === best.score && c.at < best.at)) best = { markup, title: figTitle, score, at: c.at }
   }
   return best
