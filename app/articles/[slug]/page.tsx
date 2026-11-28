@@ -64,7 +64,10 @@ export async function generateMetadata({
       siteName: 'NBA COURT VISION',
       images: [
         {
-          url: `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${post.category}`,
+          // 図から作ったサムネイルがあればそれを、なければタイトル文字の画像を使う
+          url: post.thumbnail_url
+            ? new URL(post.thumbnail_url, siteUrl).toString()
+            : `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${post.category}`,
           width: 1200,
           height: 630,
           alt: post.title,

@@ -109,6 +109,18 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: 🖼 サムネイル（図のある記事だけ。失敗しても校閲は止めない）
+        if: steps.find.outputs.skip != 'true'
+        continue-on-error: true
+        run: |
+          npx playwright install --with-deps chromium
+          npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/thumbnail.tsx "${{ steps.find.outputs.file }}"
+          if [ -n "$(git status --porcelain public/images/thumbnails/)" ]; then
+            git add public/images/thumbnails/
+            git commit -m "サムネイル: $(basename "${{ steps.find.outputs.file }}" .md)"
+            git push
+          fi
+
       - name: 品質スコア（校閲後）
         id: after
         if: steps.find.outputs.skip != 'true'

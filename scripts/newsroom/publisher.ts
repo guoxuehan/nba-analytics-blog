@@ -11,6 +11,8 @@ import { createClient } from '@supabase/supabase-js'
 import { logUsageSummary } from '../auto-generate'
 import { VALID_CATEGORIES } from '../auto-publish'
 import { ARTICLES_DIR, ArticleFile, appendSummary, gh, readArticle } from './_lib'
+
+const THUMBNAILS_DIR = path.resolve('public', 'images', 'thumbnails')
 import { promote } from './marketer'
 
 type Row = {
@@ -21,6 +23,7 @@ type Row = {
   tags: string[]
   category: string
   published_at: string | null
+  thumbnail_url: string | null
 }
 
 async function main() {
@@ -46,7 +49,7 @@ async function main() {
 
   const { data: existing, error } = await supabase
     .from('articles')
-    .select('slug, title, excerpt, content, tags, category, published_at')
+    .select('slug, title, excerpt, content, tags, category, published_at, thumbnail_url')
     .in('slug', articles.map((a) => a.meta.slug))
   if (error) throw new Error(`記事の取得に失敗: ${error.message}`)
   const bySlug = new Map((existing as Row[]).map((r) => [r.slug, r]))
@@ -66,12 +69,16 @@ async function main() {
   for (const a of articles) {
     const { meta, body } = a
     const row = bySlug.get(meta.slug)
+    // 図のある記事は、校閲のあとに作ったサムネイル（public/images/thumbnails/<slug>.jpg）を使う
+    const thumb = fs.existsSync(path.join(THUMBNAILS_DIR, `${meta.slug}.jpg`)) ? `/images/thumbnails/${meta.slug}.jpg` : null
     const fields = {
       title: meta.title,
       excerpt: meta.excerpt || null,
       content: body,
       tags: meta.tags,
       category: meta.category,
+      // 画像がない記事は、管理画面で付けたサムネイルを消さないよう、既存の値を保つ
+      thumbnail_url: thumb ?? row?.thumbnail_url ?? null,
     }
 
     if (!row) {
@@ -81,7 +88,6 @@ async function main() {
       const { error: insErr } = await supabase.from('articles').insert({
         ...fields,
         slug: meta.slug,
-        thumbnail_url: null,
         published: true,
         published_at: publishedAt,
         created_at: now,
@@ -102,6 +108,7 @@ async function main() {
       (row.excerpt ?? null) !== fields.excerpt ||
       row.content !== fields.content ||
       row.category !== fields.category ||
+      (row.thumbnail_url ?? null) !== fields.thumbnail_url ||
       JSON.stringify(row.tags) !== JSON.stringify(fields.tags)
     if (!changed) continue
 

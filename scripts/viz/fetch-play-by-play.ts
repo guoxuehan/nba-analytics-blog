@@ -10,6 +10,11 @@
  *   data/viz/decided-at.json     試合はいつ決まるか: 勝ったチームが最後にリードを奪った時刻（試合ごと）
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
+ *
+ * 過去の期間を1回だけ集計する（比較用）: 環境変数で期間と試合の種類を指定する
+ *   PBP_FROM=2026-04-15 PBP_TO=2026-06-30 PBP_SEASON_TYPE=3 PBP_SUFFIX=2025-26-playoffs
+ *   → data/viz/scoring-clock-2025-26-playoffs.json / decided-at-2025-26-playoffs.json
+ *   PBP_SEASON_TYPE: 2 = レギュラーシーズン（既定）、3 = プレーオフ
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -149,14 +154,18 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
 const seasonLabel = (year: number) => `${year - 1}-${String(year).slice(2)}`
 
 async function main() {
-  // 10月1日（今季の開幕前）から今日までの日付ごとに、終了済みのレギュラーシーズン試合を集める
+  // 既定: 10月1日（今季の開幕前）から今日までの、終了済みのレギュラーシーズン試合を集める
   const now = new Date()
   const startYear = now.getUTCMonth() >= 7 ? now.getUTCFullYear() : now.getUTCFullYear() - 1
+  const from = process.env.PBP_FROM ? new Date(`${process.env.PBP_FROM}T00:00:00Z`) : new Date(Date.UTC(startYear, 9, 1))
+  const to = process.env.PBP_TO ? new Date(`${process.env.PBP_TO}T00:00:00Z`) : now
+  const seasonType = parseInt(process.env.PBP_SEASON_TYPE ?? '2', 10)
+  const suffix = process.env.PBP_SUFFIX ? `-${process.env.PBP_SUFFIX}` : ''
   const finished: { id: string; date: string; season: number }[] = []
-  for (let d = new Date(Date.UTC(startYear, 9, 1)); d < now; d.setUTCDate(d.getUTCDate() + 1)) {
+  for (let d = new Date(from); d <= to && d < now; d.setUTCDate(d.getUTCDate() + 1)) {
     const sb = await getJson<Scoreboard>(`${ESPN}/scoreboard?dates=${ymd(d)}`)
     for (const e of sb.events ?? []) {
-      if (e.season.type === 2 && e.status.type.completed) finished.push({ id: e.id, date: d.toISOString().slice(0, 10), season: e.season.year })
+      if (e.season.type === seasonType && e.status.type.completed) finished.push({ id: e.id, date: d.toISOString().slice(0, 10), season: e.season.year })
     }
     await new Promise((r) => setTimeout(r, 100))
   }
@@ -164,7 +173,7 @@ async function main() {
   const season = seasonLabel(Math.max(...finished.map((g) => g.season)))
 
   const state = DATASETS.map((ds) => {
-    const file = path.join(VIZ_DIR, ds.file)
+    const file = path.join(VIZ_DIR, ds.file.replace(/\.json$/, `${suffix}.json`))
     let data = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf-8')) as Base) : ds.empty(season)
     if (data.season !== season) data = ds.empty(season)
     return { ds, file, data, done: new Set(data.games) }
