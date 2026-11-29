@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '10 * * * *' # 毎時10分
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '投稿せずに、投稿される文と文字数（X換算）だけ表示する'
+        type: boolean
+        default: false
 
 concurrency:
   group: newsroom-social
@@ -30,6 +35,7 @@ jobs:
       X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
       X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
       SOCIAL_DAILY_POST_LIMIT: ${{ vars.SOCIAL_DAILY_POST_LIMIT }}
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
     steps:
       - name: 投稿先が未設定なら終了
         id: gate
