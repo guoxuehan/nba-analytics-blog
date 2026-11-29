@@ -1,5 +1,5 @@
 ---
-title: ブルズがウルブズに11点差、エース同士が24点で並んだ夜の差は残りの得点にあった
+title: ブルズがウルブズに11点差、エース同士がほぼ互角だった夜の差は残りの得点にあった
 slug: bulls-timberwolves-117-106-home-advantage-collapse
 category: team_analysis
 tags: シカゴ・ブルズ, ミネソタ・ティンバーウルブズ, ノーマン・パウエル, アヨ・ドスンム, ルディ・ゴベア, ラメロ・ボール
