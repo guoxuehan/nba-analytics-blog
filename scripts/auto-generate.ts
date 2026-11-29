@@ -153,6 +153,27 @@ X投稿文：
 - 各280文字以内、#NBA + 関連タグ2〜3個、URLは [URL]
 `.trim()
 
+/** 記事の型。hee = 「へー！」記事（データの発見1つを図で見せる短い記事） */
+export type ArticleFormat = 'standard' | 'hee'
+
+/** 型ごとの本文の目安（文字数）。品質スコアの満点の範囲でもある */
+export const LENGTH_RANGE: Record<ArticleFormat, { min: number; max: number }> = {
+  standard: { min: 2000, max: 3000 },
+  hee: { min: 1200, max: 1800 },
+}
+
+/** 型に合わせて字数の指示を差し替えた執筆ルール */
+export function articleRules(format: ArticleFormat): string {
+  if (format === 'standard') return ARTICLE_RULES
+  return ARTICLE_RULES.replace(
+    '（Markdown形式の記事本文、2,000〜3,000文字）',
+    '（Markdown形式の記事本文、1,200〜1,800文字）',
+  ).replace(
+    '- 記事本文（BODY）は必ず2,000文字以上で書くこと。2,000文字未満は失格。',
+    '- この記事は「へー！」記事。本文（BODY）は1,200〜1,800文字で書くこと。主役は図で、文章は仮説→検証→結果→理由の筋道に絞る。字数を埋めるための背景説明・繰り返し・一般論は書かない。',
+  )
+}
+
 // ─── 実データ使用指示（ゲームデータあり記事のみ付与）─────────────────
 export const REAL_DATA_INSTRUCTION = `
 【データ利用規則・厳守】

@@ -45,6 +45,7 @@ type Pitch = {
   why_now: string
   writer_brief: string
   facts: string[]
+  hee: boolean
 }
 
 const PITCH_SCHEMA = {
@@ -57,7 +58,7 @@ const PITCH_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'angle', 'why_now', 'writer_brief', 'facts'],
+        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'angle', 'why_now', 'writer_brief', 'facts', 'hee'],
         properties: {
           kind: {
             type: 'string',
@@ -82,6 +83,10 @@ const PITCH_SCHEMA = {
             type: 'array',
             items: { type: 'string' },
             description: '根拠に使う取材データの行。取材データから一字一句そのまま写すこと',
+          },
+          hee: {
+            type: 'boolean',
+            description: '「へー！」枠の企画なら true（データの発見1つを図で見せる短い記事・1,200〜1,800字になる）',
           },
         },
       },
@@ -179,7 +184,7 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
   return [
     '> 📰 記者が提出した企画候補です。編集長が審査し、採用されるとライターが執筆します。',
     '',
-    `**種類**: ${p.kind === 'evergreen' ? '定番（データ・歴史・解説）' : '速報（今日の出来事）'} / **カテゴリ**: \`${p.category}\` / **主役**: ${p.focus}`,
+    `**種類**: ${p.kind === 'evergreen' ? '定番（データ・歴史・解説）' : '速報（今日の出来事）'}${p.hee ? '・「へー！」記事（1,200〜1,800字）' : ''} / **カテゴリ**: \`${p.category}\` / **主役**: ${p.focus}`,
     '',
     '## 仮説',
     p.hypothesis,
@@ -201,7 +206,7 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
       ? ['```text', ...facts, '```'].join('\n')
       : '（取材データの引用なし。一般的な分析テーマ）',
     '',
-    `<!-- newsroom:category=${p.category} kind=${p.kind} -->`,
+    `<!-- newsroom:category=${p.category} kind=${p.kind}${p.hee ? ' hee=true' : ''} -->`,
   ].join('\n')
 }
 

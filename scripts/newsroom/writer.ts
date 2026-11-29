@@ -11,7 +11,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { createClient } from '@supabase/supabase-js'
 import {
-  ARTICLE_RULES,
+  LENGTH_RANGE,
+  articleRules,
   EFFORT,
   MAX_TOKENS,
   MODEL,
@@ -59,14 +60,14 @@ async function slugTaken(slug: string): Promise<boolean> {
   return !!data
 }
 
-async function writeDraft(brief: string, hasData: boolean): Promise<string> {
+async function writeDraft(brief: string, hasData: boolean, hee: boolean): Promise<string> {
   const dataInstruction = hasData ? `\n\n${REAL_DATA_INSTRUCTION}\n\n---\n\n` : '\n\n---\n\n'
   const text = await callText({
     model: MODEL,
     maxTokens: MAX_TOKENS,
     effort: EFFORT,
     system: loadPersona('writer'),
-    user: `${ARTICLE_RULES}${dataInstruction}${brief}`,
+    user: `${articleRules(hee ? 'hee' : 'standard')}${dataInstruction}${brief}`,
   })
   return text.replace(/---XPOST---[\s\S]*?---XPOST---/, '') // X投稿文はマーケ担当が公開時に作る
 }
@@ -94,11 +95,15 @@ async function main() {
     ...issue.comments.map((c) => `- ${c.author.login}: ${c.body.replace(/\s+/g, ' ').trim()}`),
   ].join('\n')
   const hasData = /```text[\s\S]+?```/.test(issue.body)
+  // 「へー！」記事: 記者が印を付けた企画か、試合経過の集計（[発見 …]）を根拠にした企画
+  const hee = /newsroom:[^>]*\bhee=true\b/.test(issue.body) || /\[発見/.test(issue.body)
+  const range = LENGTH_RANGE[hee ? 'hee' : 'standard']
 
   console.log(`✍️ ライター: #${issue.number} ${issue.title} を執筆中…`)
   const draft = await writeDraft(
     `以下の企画で記事を書け。企画の「取材データ」以外の数字は使わないこと。\n\n${notes}`,
     hasData,
+    hee,
   )
   const parsed = parseDraft(draft)
   if (!parsed) throw new Error(`原稿の形式が崩れています。先頭: ${draft.slice(0, 200)}`)
@@ -130,7 +135,7 @@ async function main() {
   const notesPath = path.join(NOTES_DIR, `${meta.slug}.md`)
   fs.mkdirSync(ARTICLES_DIR, { recursive: true })
   fs.mkdirSync(NOTES_DIR, { recursive: true })
-  fs.writeFileSync(articlePath, serializeArticle({ meta: { ...meta, issue: issue.number }, body }), 'utf-8')
+  fs.writeFileSync(articlePath, serializeArticle({ meta: { ...meta, issue: issue.number, format: hee ? 'hee' : undefined }, body }), 'utf-8')
   fs.writeFileSync(notesPath, notes + '\n', 'utf-8')
   const score = computeScore(articlePath)
   const charCount = stripCharts(body).length
@@ -152,6 +157,7 @@ async function main() {
     '|---|---|',
     `| タイトル | ${meta.title} |`,
     `| カテゴリ | \`${meta.category}\` |`,
+    `| 型 | ${hee ? '「へー！」記事' : '通常'}（目安 ${range.min.toLocaleString()}〜${range.max.toLocaleString()}字） |`,
     `| 文字数 | ${charCount}字 |`,
     `| 図版 | ${graphics} |`,
     `| 品質スコア（機械判定） | ${score}点 |`,
