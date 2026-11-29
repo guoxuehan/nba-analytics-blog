@@ -1,0 +1,31 @@
+name: "経営企画: 記事ごとの PV"
+
+# 記事ごとの PV（GA4）を一覧にする（手動実行。結果は実行のサマリーに出る）
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: '集計する日数'
+        required: true
+        default: '90'
+
+permissions:
+  contents: read
+
+jobs:
+  views:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DAYS: ${{ inputs.days }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - name: 📊 記事ごとの PV
+        run: npx tsx scripts/newsroom/article-views.ts
