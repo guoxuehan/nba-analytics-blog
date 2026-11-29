@@ -129,34 +129,86 @@ export function loadPersona(name: string): string {
   return raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim()
 }
 
-// ─── Claude API（構造化出力）─────────────────────────────────────────
+// ─── Claude（サブスク or API）────────────────────────────────────────
+// CLAUDE_CODE_OAUTH_TOKEN があれば Claude Code（claude -p）経由でサブスクの枠を使う。
+// なければ ANTHROPIC_API_KEY で API を呼ぶ（従量課金）。サブスクのトークンは API には直接使えない
+// NEWSROOM_CLAUDE_BACKEND=cli|api で明示的に切り替えられる
+export const USE_SUBSCRIPTION =
+  process.env.NEWSROOM_CLAUDE_BACKEND === 'cli' ||
+  (process.env.NEWSROOM_CLAUDE_BACKEND !== 'api' && !!process.env.CLAUDE_CODE_OAUTH_TOKEN)
+
 let client: Anthropic | null = null
 function getClient(): Anthropic {
   if (!client) {
-    if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY が設定されていません')
+    if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY も CLAUDE_CODE_OAUTH_TOKEN も設定されていません')
     client = new Anthropic()
   }
   return client
 }
 
-/**
- * JSON スキーマに沿った出力を得る。スキーマは additionalProperties: false と required を明示すること
- */
-export async function callJson<T>(opts: {
-  model: string
-  system: string
-  user: string
-  schema: Record<string, unknown>
-  effort?: 'low' | 'medium' | 'high'
-  maxTokens?: number
-}): Promise<T> {
+type Effort = 'low' | 'medium' | 'high'
+type CallOpts = { model: string; system: string; user: string; effort?: Effort; maxTokens?: number }
+
+type CliResult = {
+  is_error: boolean
+  subtype: string
+  result?: string
+  structured_output?: unknown
+  stop_reason?: string
+  usage?: Anthropic.Usage
+}
+
+/** Claude Code をツールなし・空のフォルダで動かす（リポジトリの CLAUDE.md や設定を読ませない） */
+function runCli(opts: CallOpts, schema?: Record<string, unknown>): CliResult {
+  const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'claude-'))
+  try {
+    const systemFile = path.join(dir, 'system.md')
+    fs.writeFileSync(systemFile, opts.system, 'utf-8')
+    const args = [
+      '-p',
+      '--model', opts.model,
+      '--effort', opts.effort ?? 'medium',
+      '--system-prompt-file', systemFile,
+      '--tools', '',
+      '--setting-sources', '',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+      '--max-turns', '5',
+      '--output-format', 'json',
+      ...(schema ? ['--json-schema', JSON.stringify(schema)] : []),
+    ]
+    // API キーが環境にあると Claude Code はそちらを優先するので、子プロセスには渡さない
+    const { ANTHROPIC_API_KEY: _drop, ...env } = process.env
+    const out = execFileSync('claude', args, {
+      cwd: dir,
+      input: opts.user,
+      encoding: 'utf-8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 15 * 60 * 1000,
+      stdio: ['pipe', 'pipe', 'inherit'],
+      env: { ...env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(opts.maxTokens ?? 32000) },
+    })
+    const res = JSON.parse(out) as CliResult
+    if (res.usage) recordUsage(opts.model, res.usage)
+    if (res.is_error || res.subtype !== 'success') {
+      throw new Error(`Claude Code が失敗しました（${res.subtype}）: ${(res.result ?? '').slice(0, 300)}`)
+    }
+    if (res.stop_reason === 'refusal') throw new Error('モデルが応答を断りました')
+    if (res.stop_reason === 'max_tokens') throw new Error('出力上限に達しました')
+    return res
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function runApi(opts: CallOpts, schema?: Record<string, unknown>): Promise<string> {
   const stream = getClient().messages.stream({
     model: opts.model,
     max_tokens: opts.maxTokens ?? 32000,
     system: opts.system,
     output_config: {
       effort: opts.effort ?? 'medium',
-      format: { type: 'json_schema', schema: opts.schema },
+      ...(schema ? { format: { type: 'json_schema' as const, schema } } : {}),
     },
     messages: [{ role: 'user', content: opts.user }],
   })
@@ -164,8 +216,25 @@ export async function callJson<T>(opts: {
   recordUsage(opts.model, final.usage)
   if (final.stop_reason === 'refusal') throw new Error('モデルが応答を断りました')
   if (final.stop_reason === 'max_tokens') throw new Error('出力上限に達しました')
-  const text = final.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
-  return JSON.parse(text) as T
+  return final.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
+}
+
+/** 自由文の出力を得る（ライターの原稿など） */
+export async function callText(opts: CallOpts): Promise<string> {
+  if (USE_SUBSCRIPTION) return runCli(opts).result ?? ''
+  return runApi(opts)
+}
+
+/**
+ * JSON スキーマに沿った出力を得る。スキーマは additionalProperties: false と required を明示すること
+ */
+export async function callJson<T>(opts: CallOpts & { schema: Record<string, unknown> }): Promise<T> {
+  if (USE_SUBSCRIPTION) {
+    const res = runCli(opts, opts.schema)
+    if (res.structured_output !== undefined) return res.structured_output as T
+    return JSON.parse(res.result ?? '') as T
+  }
+  return JSON.parse(await runApi(opts, opts.schema)) as T
 }
 
 // ─── 記事ファイル ────────────────────────────────────────────────────
