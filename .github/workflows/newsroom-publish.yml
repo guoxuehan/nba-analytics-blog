@@ -38,6 +38,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com' }}
       PUBLISH_INTERVAL_HOURS: ${{ vars.PUBLISH_INTERVAL_HOURS || '4' }}
+      # マーケ担当が過去の投稿の反応（記事への Bluesky 経由の流入）を見るため。未設定なら省く
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
