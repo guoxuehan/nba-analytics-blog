@@ -1,7 +1,7 @@
 /**
  * 📣 マーケ担当: 公開から日がたった記事を、もう一度告知する（1日1本まで）
  *
- * 1. 公開から14日以上たち、直近14日に告知していない記事を候補にする
+ * 1. 公開から14日以上たち、直近14日に告知していない、校閲を通った記事（リポジトリにある記事）を候補にする
  * 2. GA4 の直近28日のページビューが多い順に並べる（未設定なら、告知から日がたっている順）
  * 3. マーケ担当が「いま読む価値がある」1本を選ぶ（試合の速報など、時間がたって価値が落ちた記事は選ばない）
  * 4. 再告知の配信Issueを起票する。投稿は SNS 自動投稿が、新しい記事の告知のあと、枠が余ったときに行う
@@ -10,7 +10,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { createClient } from '@supabase/supabase-js'
 import { MODEL, logUsageSummary } from '../auto-generate'
-import { ARTICLES_DIR, ArticleFile, LABELS, appendSummary, callJson, ghJson, loadPersona, readArticle } from './_lib'
+import { ARTICLES_DIR, LABELS, appendSummary, callJson, ghJson, loadPersona, readArticle } from './_lib'
 import { fetchArticleStats } from './analytics'
 import { REPROMOTE_MARK } from './post-insights'
 import { promote } from './marketer'
@@ -62,7 +62,9 @@ async function main() {
     .order('published_at', { ascending: false })
     .limit(300)
   if (error) throw new Error(`記事の取得に失敗: ${error.message}`)
-  const rows = ((data ?? []) as Row[]).filter((r) => !recentlyPromoted.has(r.slug))
+  // 校閲を通った記事（リポジトリにある記事）だけを再告知する。管理画面や旧パイプラインの記事は事実確認を経ていないため
+  const reviewed = (r: Row) => fs.existsSync(path.join(ARTICLES_DIR, `${r.slug}.md`))
+  const rows = ((data ?? []) as Row[]).filter((r) => !recentlyPromoted.has(r.slug) && reviewed(r))
   if (rows.length === 0) {
     console.log('📣 再告知: 候補になる記事がありません')
     return
@@ -111,12 +113,9 @@ async function main() {
     return
   }
 
-  // リポジトリに記事ファイルがあればそれを、なければ Supabase の本文を使う
   const file = path.join(ARTICLES_DIR, `${row.slug}.md`)
-  const article: ArticleFile = (fs.existsSync(file) && readArticle(file)) || {
-    meta: { title: row.title, slug: row.slug, category: row.category, tags: row.tags ?? [], excerpt: row.excerpt ?? '' },
-    body: row.content,
-  }
+  const article = readArticle(file)
+  if (!article) throw new Error(`${row.slug}: 記事ファイルを読めません`)
   const num = await promote(article, new Date().toISOString(), { repromote: true, reason })
   console.log(`📣 再告知: ${row.title}（#${num}）— ${reason}`)
   appendSummary(`### 📣 再告知\n- #${num} ${row.title}${ga ? `（直近28日 ${views(row)}PV）` : ''}\n- 理由: ${reason}`)
