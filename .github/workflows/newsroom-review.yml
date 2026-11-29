@@ -96,6 +96,41 @@ jobs:
             --allowedTools "Read,Edit,Glob,Grep,WebSearch,WebFetch"
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","summary","fact_issues","edits"],"properties":{"verdict":{"type":"string","enum":["pass","needs_human","reject"]},"summary":{"type":"string"},"fact_issues":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["claim","problem","action"],"properties":{"claim":{"type":"string"},"problem":{"type":"string"},"action":{"type":"string"}}}},"edits":{"type":"array","items":{"type":"string"}}}}'
 
+      # 同時に何本も校閲が始まると、短時間の利用上限で即座に失敗することがある。少し待って1回だけやり直す
+      - name: 校閲デスクが失敗したら少し待つ
+        if: steps.find.outputs.skip != 'true' && steps.desk.outcome == 'failure'
+        run: sleep $((60 + RANDOM % 120))
+
+      - name: 🔍 校閲デスク（やり直し）
+        id: desk_retry
+        if: steps.find.outputs.skip != 'true' && steps.desk.outcome == 'failure'
+        continue-on-error: true # 失敗したら「人間の確認待ち」に回す
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # ライター（github-actions）が起動した校閲を受け付ける。既定ではボット起動の実行は拒否される
+          allowed_bots: 'github-actions,github-actions[bot]'
+          prompt: |
+            あなたは NBA COURT VISION の校閲デスクです。
+            まず職務記述書 .claude/agents/copy-desk.md を読み、それに従って作業してください。
+
+            - 対象の原稿: ${{ steps.find.outputs.file }}
+            - 取材メモ: ${{ steps.find.outputs.notes }}（存在しない場合は、一般に確認できる事実だけを根拠にする）
+
+            手順:
+            1. 職務記述書、原稿、取材メモを読む。
+            2. ファクトチェック、校正、筋の点検（職務記述書の 3.）を行い、原稿ファイルを Edit ツールで直接修正する。編集してよいのは原稿ファイルだけ。
+               取材メモにない数字・記録は、WebSearch / WebFetch で信頼できる情報源に当たって確認する。
+            3. 判定（verdict）、要約（summary、2〜3文の日本語）、ファクトチェックで見つけた問題（fact_issues）、主な修正（edits）を返す。
+
+            git の操作や GitHub へのコメントはしないこと（後続のステップが行う）。
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 60
+            --allowedTools "Read,Edit,Glob,Grep,WebSearch,WebFetch"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","summary","fact_issues","edits"],"properties":{"verdict":{"type":"string","enum":["pass","needs_human","reject"]},"summary":{"type":"string"},"fact_issues":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["claim","problem","action"],"properties":{"claim":{"type":"string"},"problem":{"type":"string"},"action":{"type":"string"}}}},"edits":{"type":"array","items":{"type":"string"}}}}'
+
       - name: 校閲の修正をコミット
         id: commit
         if: steps.find.outputs.skip != 'true'
@@ -140,7 +175,7 @@ jobs:
           FILE: ${{ steps.find.outputs.file }}
           SCORE_BEFORE: ${{ steps.before.outputs.score }}
           SCORE_AFTER: ${{ steps.after.outputs.score }}
-          DESK_RESULT: ${{ steps.desk.outputs.structured_output }}
-          DESK_OUTCOME: ${{ steps.desk.outcome }}
+          DESK_RESULT: ${{ steps.desk.outputs.structured_output || steps.desk_retry.outputs.structured_output }}
+          DESK_OUTCOME: ${{ steps.desk.outcome == 'success' && 'success' || steps.desk_retry.outcome }}
           CHANGED: ${{ steps.commit.outputs.changed }}
         run: npx tsx scripts/newsroom/review-gate.ts
