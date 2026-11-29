@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Components } from 'react-markdown'
@@ -12,6 +13,15 @@ import { ShopBox } from './ShopBox'
 
 // カスタムコンポーネント定義
 const components: Components = {
+  // 自社記事へのリンクはサイト内の遷移にする（先読みが効く）。外部リンクは新しいタブで開く
+  a({ href, children }) {
+    if (href?.startsWith('/')) return <Link href={href}>{children}</Link>
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    )
+  },
   // 画像 → figure + figcaption
   img({ src, alt }) {
     return (
