@@ -241,3 +241,37 @@ export async function fetchArticleStats(days = 28): Promise<ArticleStats | null>
     return null
   }
 }
+
+// ─── 検索の数字（記事 × 検索語）。SEO担当用 ─────────────────────────────
+export type SearchRow = { page: string; query: string; clicks: number; impressions: number; ctr: number; position: number }
+
+/**
+ * Search Console から「ページ × 検索語」の数字を取る（データは2〜3日遅れて確定するため、3日前までの期間）
+ * page はサイト内のパス（/articles/<slug>）にそろえる。認証情報がない・失敗したときは null
+ */
+export async function fetchSearchRows(days = 28): Promise<{ period: string; rows: SearchRow[] } | null> {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+  if (!raw) return null
+  try {
+    const token = await getAccessToken(JSON.parse(raw) as ServiceAccount)
+    const siteUrl = process.env.GSC_SITE_URL || 'https://sports-academia.com/'
+    const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10)
+    const range = { startDate: day(days + 2), endDate: day(3) }
+    const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`
+    const res = await googlePost<GscResponse>(url, token, { ...range, dimensions: ['page', 'query'], rowLimit: 5000 })
+    return {
+      period: `${range.startDate}〜${range.endDate}`,
+      rows: (res.rows ?? []).map((r) => ({
+        page: new URL(r.keys![0]).pathname.replace(/\/$/, '') || '/',
+        query: r.keys![1],
+        clicks: r.clicks,
+        impressions: r.impressions,
+        ctr: r.ctr,
+        position: r.position,
+      })),
+    }
+  } catch (err) {
+    console.warn(`⚠️  Search Console（記事 × 検索語）: ${err instanceof Error ? err.message : err}`)
+    return null
+  }
+}
