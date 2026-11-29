@@ -88,7 +88,12 @@ export function heroOf(title: string): string | null {
     if (m) return m[0]
   }
   // 数字がなければ、タイトルの主役の言葉（最初のカタカナ語。「3ポイント」のような数字つきも可）
-  const word = (title.match(/\d?[ァ-ヶー・]{4,}/g) ?? []).map((w) => w.replace(/^・|・$/g, '').split('・')[0]).find((w) => w.length >= 3)
+  const word = (title.match(/\d?[ァ-ヶー・]{4,}/g) ?? []).map((w) => {
+      // 「スコッティ・バーンズ」のような人名は姓を、「トライアングル・オフェンス」のような長い語は前半を使う
+      const parts = w.replace(/^・|・$/g, '').split('・')
+      return parts.length > 1 && parts[0].length < 6 ? parts[parts.length - 1] : parts[0]
+    })
+    .find((w) => w.length >= 3)
   return word ?? null
 }
 
