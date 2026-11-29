@@ -8,6 +8,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
+import { fileURLToPath } from 'url'
 import { EFFORT, MAX_TOKENS, MODEL, REAL_DATA_INSTRUCTION, articleRules, logUsageSummary } from '../auto-generate'
 import { removeInvalidCharts, stripCharts } from '../../lib/chart'
 import { removeUnknownViz } from '../../lib/viz'
@@ -21,7 +22,10 @@ function isHee(meta: { format?: string }, notes: string): boolean {
   return meta.format === 'hee' || /\[発見|図版データの集計|試合経過データ（play-by-play）を集計/.test(notes)
 }
 
-async function rewrite(slug: string): Promise<void> {
+/**
+ * @param brief 追加の指示（SEO担当の「検索した人が知りたいこと」など）。取材メモの範囲で応える
+ */
+export async function rewrite(slug: string, brief?: string): Promise<void> {
   const articlePath = path.join(ARTICLES_DIR, `${slug}.md`)
   const notesPath = path.join(NOTES_DIR, `${slug}.md`)
   const current = readArticle(articlePath)
@@ -43,6 +47,7 @@ async function rewrite(slug: string): Promise<void> {
       '---',
       '以下の企画で記事を書け。企画の「取材データ」以外の数字は使わないこと。',
       '企画に「答え」の欄がなければ、取材データから言える答えを先に1文で決めてから書くこと。',
+      brief ? `\n## 今回の改稿の狙い\n${brief}\n（取材データにない数字や事実は足さない。狙いに応えきれない部分は、そのままにする）` : '',
       '',
       notes,
     ]
@@ -96,4 +101,5 @@ async function main() {
   if (failed > 0) process.exit(1)
 }
 
-main()
+const isMain = process.argv[1] ? path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) : false
+if (isMain) main()

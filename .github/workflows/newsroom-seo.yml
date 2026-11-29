@@ -1,0 +1,65 @@
+name: "SEO担当: 週次の改善"
+
+# 毎週、Search Console の「記事 × 検索語」から次の手を打つ（scripts/newsroom/seo-desk.ts）
+#   ① 10位以内なのにクリックされない記事 → タイトル・説明文の改善PR（週3本まで。校閲デスクを通して自動公開）
+#   ② 11〜20位の記事 → 検索した人の問いに答える改稿PR（週1本まで。校閲デスクを通して自動公開）
+#   ③ 合う記事がない検索語 → 企画候補のIssue（週2本まで。翌朝の編集長が審査）
+#   ④ 2週間以上前の変更の効果を確認 → 「[SEO] 週次レポート」Issue
+# DRY_RUN を true にして手動実行すると、PR・Issue を作らずに結果だけ表示する
+on:
+  schedule:
+    - cron: '27 0 * * 1' # 毎週月曜 日本時間 9:27
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'PR・Issue を作らずに表示だけする'
+        type: boolean
+        default: false
+
+concurrency:
+  group: newsroom-seo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write # 校閲ワークフローを起動するため
+
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GSC_SITE_URL: ${{ vars.GSC_SITE_URL }}
+      SEO_MIN_IMPRESSIONS: ${{ vars.SEO_MIN_IMPRESSIONS || '30' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Claude Code をインストール（サブスクで動かすため）
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: git の設定
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: 🔎 SEO担当
+        run: npx tsx scripts/newsroom/seo-desk.ts

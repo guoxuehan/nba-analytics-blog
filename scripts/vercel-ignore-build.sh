@@ -3,7 +3,7 @@
 # デプロイは1回ごとに数十MBの保存容量を使う（無料枠は10GB）。サイトの見た目に関係しない変更ではビルドしない。
 
 # 記事PR（article/*）はプレビュー不要。記事は Supabase から表示するので、ブランチのプレビューは記事を映さない
-if [[ "$VERCEL_GIT_COMMIT_REF" == article/* ]]; then
+if [[ "$VERCEL_GIT_COMMIT_REF" == article/* || "$VERCEL_GIT_COMMIT_REF" == seo/* ]]; then
   echo "記事PRのためビルドしません"
   exit 0
 fi
