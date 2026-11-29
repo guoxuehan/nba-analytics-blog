@@ -37,7 +37,7 @@ import { SearchRow, fetchSearchRows } from './analytics'
 import { rewrite } from './rewrite'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
-const MIN_IMPRESSIONS = parseInt(process.env.SEO_MIN_IMPRESSIONS ?? '30', 10)
+const MIN_IMPRESSIONS = parseInt(process.env.SEO_MIN_IMPRESSIONS || '10', 10)
 const MAX_TITLE_CHANGES = 3
 const MAX_REWRITES = 1
 const MAX_PITCHES = 2
