@@ -26,6 +26,9 @@ const OUT_DIR = path.join(ROOT, 'public', 'images', 'thumbnails')
 const W = 1200
 const H = 630
 const SQ = 600
+/** 注目記事用の絵の大きさ（スマホで図が小さくなりすぎないよう、横長すぎない比率にする） */
+const HW = 900
+const HH = 560
 
 const CATEGORY_LABEL: Record<string, string> = {
   player_analysis: 'PLAYER ANALYSIS',
@@ -134,6 +137,33 @@ const fontLinks = () =>
     .map((w) => `<link rel="stylesheet" href="file://${path.join(ROOT, 'node_modules', '@fontsource', 'line-seed-jp', `${w}.css`)}">`)
     .join('')
 
+/**
+ * トップページの注目記事（暗い背景）に重ねる絵: 図だけ（タイトルなし）、背景は透明、ダークモードの配色
+ * 図のない記事は、コートの線と主役の数字
+ */
+function heroHtml(title: string, category: string, figure: string | null): string {
+  const css = fs
+    .readFileSync(path.join(ROOT, 'app', 'globals.css'), 'utf-8')
+    .replace(/@import[^;]+;|@variant[^;]+;|@theme[^{]*\{[^}]*\}/g, '')
+  const hero = heroOf(title)
+  return `<!doctype html><html lang="ja" class="dark"><head><meta charset="utf-8">${fontLinks()}
+<style>${css}
+:root { --font-body: 'LINE Seed JP', sans-serif; --font-heading: 'LINE Seed JP', sans-serif; }
+html, body { margin: 0; width: ${HW}px; height: ${HH}px; overflow: hidden; background: transparent !important; }
+.box { position: relative; width: ${HW}px; height: ${HH}px; font-family: 'LINE Seed JP', sans-serif; }
+.dark .viz, .dark .viz * { --viz-1-muted: rgba(255,255,255,0.26) !important; --viz-gridline: rgba(255,255,255,0.12) !important; --viz-axisline: rgba(255,255,255,0.3) !important; }
+.fig { position: absolute; top: 0; left: 0; width: 600px; transform-origin: top left; }
+.fig .viz { margin: 0; background: transparent; }
+.fig .viz-source, .fig .viz-table, .fig .viz-tip { display: none; }
+.court { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); color: rgba(255,255,255,0.14); }
+.hero { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 168px; font-weight: 800; color: #EF5350; letter-spacing: -0.03em; white-space: nowrap; }
+</style></head><body><div class="box">${
+    figure
+      ? `<div class="fig article-prose">${figure}</div>`
+      : `${courtSvg(640, 540)}<div class="hero" id="hero">${esc(hero ?? CATEGORY_LABEL[category] ?? 'NBA')}</div>`
+  }</div></body></html>`
+}
+
 function pageHtml(title: string, category: string, figure: string | null): string {
   const css = fs
     .readFileSync(path.join(ROOT, 'app', 'globals.css'), 'utf-8')
@@ -223,6 +253,29 @@ export async function makeThumbnails(files: string[]): Promise<string[]> {
       const sqOut = path.join(OUT_DIR, `${meta.slug}-sq.jpg`)
       fs.writeFileSync(sqOut, await sharp(await sq.screenshot({ type: 'png' })).jpeg({ quality: 86, progressive: true }).toBuffer())
       await sq.close()
+
+      // トップページの注目記事用（透明な PNG）
+      const heroTmp = path.join(os.tmpdir(), `thumb-${meta.slug}-hero.html`)
+      fs.writeFileSync(heroTmp, heroHtml(meta.title, meta.category, fig?.markup ?? null), 'utf-8')
+      const hp = await browser.newPage({ viewport: { width: HW, height: HH }, deviceScaleFactor: 1 })
+      await hp.goto(`file://${heroTmp}`, { waitUntil: 'load' })
+      await hp.evaluate(() => document.fonts.ready)
+      await hp.evaluate(() => {
+        const fig = document.querySelector('.fig') as HTMLElement | null
+        if (fig) {
+          const s = Math.min((900 - 40) / fig.scrollWidth, (560 - 24) / fig.scrollHeight, 1.45)
+          fig.style.transform = `scale(${s})`
+          fig.style.left = `${(900 - fig.scrollWidth * s) / 2}px`
+          fig.style.top = `${(560 - fig.scrollHeight * s) / 2}px`
+          return
+        }
+        const hero = document.getElementById('hero')!
+        let size = 168
+        while (hero.scrollWidth > 840 && size > 60) hero.style.fontSize = `${(size -= 6)}px`
+      })
+      const heroOut = path.join(OUT_DIR, `${meta.slug}-hero.png`)
+      fs.writeFileSync(heroOut, await sharp(await hp.screenshot({ type: 'png', omitBackground: true })).png({ compressionLevel: 9, palette: true }).toBuffer())
+      await hp.close()
     }
   } finally {
     await browser.close()

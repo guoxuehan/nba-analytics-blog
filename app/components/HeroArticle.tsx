@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { type Post, getCategoryGradient, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
+import Image from 'next/image'
+import { type Post, getCategoryGradient, getCategoryAccent, getCategoryLabel, formatDate, getPostDate, getHeroVisual } from '@/lib/posts'
 
 type Props = { post: Post }
 
@@ -20,6 +21,7 @@ export function HeroArticle({ post }: Props) {
   }, [])
 
   const accent = getCategoryAccent(post.category)
+  const visual = getHeroVisual(post.thumbnail_url)
 
   return (
     <section aria-label="注目記事">
@@ -40,6 +42,17 @@ export function HeroArticle({ post }: Props) {
             style={{ background: getCategoryGradient(post.category) }}
           />
         </div>
+
+        {/* 記事の図（またはタイトルの主役の数字）。タイトルの上の空いた場所に置く */}
+        {visual && (
+          <div
+            className="absolute left-0 right-0 transition-transform duration-[600ms] ease-out group-hover:scale-[1.02]"
+            style={{ top: '4%', bottom: '44%' }}
+            aria-hidden="true"
+          >
+            <Image src={visual} alt="" fill priority className="object-contain" sizes="(max-width: 768px) 100vw, 1200px" />
+          </div>
+        )}
 
         {/* ノイズテクスチャ的なオーバーレイ（深みを出す） */}
         <div
