@@ -3,8 +3,11 @@ name: "編集部: 朝会（記者 → 編集長）"
 # 毎日、記者が企画候補を出し、編集長が審査する。
 # 採用された企画は newsroom-write.yml（ライター）に回る。
 on:
+  # GitHub の定時実行は混むと何時間も遅れる（毎時0分は特に混む）。0分を避け、予備の時刻も入れる。
+  # 予備が動いたとき、その日の朝会がすでに動いていれば何もしない（下の gate）
   schedule:
-    - cron: '0 9 * * *' # JST 18:00（米国の試合が終わった後）
+    - cron: '37 8 * * *' # JST 17:37（米国の試合が終わった後）
+    - cron: '37 11 * * *' # JST 20:37（予備。17:37 の回が動いていなければ代わりに動く）
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +20,35 @@ permissions:
   actions: write # ライターのワークフローを起動するため
 
 jobs:
+  # その日（日本時間 12:00〜翌12:00）の朝会がすでに動いた・動いているなら、定時実行はここで止める。手動実行は止めない
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(TZ=Asia/Tokyo date +%H)" -ge 12 ]; then DAY=today; else DAY=yesterday; fi
+          START=$(TZ=Asia/Tokyo date -d "$DAY 12:00" +%s)
+          DONE=$(gh run list --workflow newsroom-daily.yml --limit 20 --json databaseId,createdAt,status,conclusion \
+            --jq "[.[] | select(.databaseId != $RUN_ID) | select((.createdAt | fromdateiso8601) >= $START) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
+          if [ "$DONE" -gt 0 ]; then
+            echo "今日の朝会はすでに動いた（または動いている）ため、この回はスキップします"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   editorial-meeting:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
