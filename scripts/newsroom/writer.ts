@@ -21,6 +21,7 @@ import {
 } from '../auto-generate'
 import { removeInvalidCharts, stripCharts } from '../../lib/chart'
 import { addCharts } from './graphics-desk'
+import { addLinks } from './link-desk'
 import { removeUnknownViz } from '../../lib/viz'
 import { VALID_CATEGORIES, computeScore } from '../auto-publish'
 import { parseDraft } from '../_parse-draft'
@@ -123,6 +124,17 @@ async function main() {
     console.warn(`  ⚠️  図版デスク: 失敗したため図なしで入稿します — ${err instanceof Error ? err.message : err}`)
     graphics = '図なし（図版デスクが失敗）'
   }
+
+  // 🔗 リンク担当: 関連する自社記事へのリンクを0〜2本入れる（失敗してもリンクなしで入稿する）
+  let links = 'なし'
+  try {
+    const result = await addLinks({ meta: { ...meta, issue: issue.number }, body })
+    body = result.body
+    if (result.added.length > 0) links = result.added.map((a) => `「${a.anchor}」→ ${a.title}`).join(' / ')
+    for (const a of result.added) console.log(`  🔗 リンク担当: 「${a.anchor}」→ ${a.slug}`)
+  } catch (err) {
+    console.warn(`  ⚠️  リンク担当: 失敗したためリンクなしで入稿します — ${err instanceof Error ? err.message : err}`)
+  }
   if (!VALID_CATEGORIES.includes(meta.category)) {
     meta.category = issue.body.match(/newsroom:category=(\w+)/)?.[1] ?? 'player_analysis'
   }
@@ -160,6 +172,7 @@ async function main() {
     `| 型 | ${hee ? '「へー！」記事' : '通常'}（目安 ${range.min.toLocaleString()}〜${range.max.toLocaleString()}字） |`,
     `| 文字数 | ${charCount}字 |`,
     `| 図版 | ${graphics} |`,
+    `| 関連記事へのリンク | ${links} |`,
     `| 品質スコア（機械判定） | ${score}点 |`,
     '',
     `**抜粋**: ${meta.excerpt}`,
