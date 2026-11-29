@@ -198,3 +198,11 @@ export async function getRecentPosts(excludeSlug: string, limit = 5): Promise<Po
     return []
   }
 }
+
+/**
+ * 一覧の小さい枠に使う画像。編集部が作ったサムネイル（/images/thumbnails/<slug>.jpg）には
+ * 正方形版（<slug>-sq.jpg）があるので、そちらを使う（横長の画像を小さく切り抜くと読めないため）
+ */
+export function getSquareThumbnail(url: string): string {
+  return /^\/images\/thumbnails\/[a-z0-9-]+\.jpg$/.test(url) ? url.replace(/\.jpg$/, '-sq.jpg') : url
+}

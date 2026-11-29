@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { type Post, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
+import { type Post, getCategoryAccent, getCategoryLabel, formatDate, getPostDate, getSquareThumbnail } from '@/lib/posts'
 
 type Props = { post: Post }
 
@@ -17,7 +17,7 @@ export function ArticleCardSmall({ post }: Props) {
             style={{ width: '72px', height: '72px' }}
           >
             <Image
-              src={post.thumbnail_url}
+              src={getSquareThumbnail(post.thumbnail_url)}
               alt={post.title}
               fill
               className="object-cover"

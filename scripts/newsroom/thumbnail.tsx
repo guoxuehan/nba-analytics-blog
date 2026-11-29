@@ -4,7 +4,8 @@
  * - 記事の図（作品型の図 :::viz とグラフ ```chart）から、記事タイトルに一番合うものを選び、タイトルと並べて描く
  * - 記事ページと同じ部品・同じフォント（LINE Seed JP）で描き、ブラウザ（Playwright）で画像にする
  * - 出力は public/images/thumbnails/<slug>.jpg（公開処理がこれを見つけて thumbnail_url に設定する）
- * - 図のない記事は何もしない
+ * - 図のない記事は、タイトルと「タイトルの主役の数字」を大きく置いたタイトルカードにする（背景はコートの線。数字は作らない）
+ * - 一覧の小さい枠用に、正方形版（<slug>-sq.jpg）も作る。横長の画像を小さく切り抜くと読めないため
  *
  * 使い方: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/thumbnail.tsx content/articles/<slug>.md [...]
  */
@@ -24,6 +25,7 @@ const ROOT = process.cwd()
 const OUT_DIR = path.join(ROOT, 'public', 'images', 'thumbnails')
 const W = 1200
 const H = 630
+const SQ = 600
 
 const CATEGORY_LABEL: Record<string, string> = {
   player_analysis: 'PLAYER ANALYSIS',
@@ -66,9 +68,73 @@ function pickFigure(title: string, body: string): { markup: string; title: strin
   return best
 }
 
+/**
+ * タイトルの主役の数字（「2勝16敗」「18.4%」「2004年」など）。タイトルに書かれた数字をそのまま使い、作らない
+ */
+export function heroOf(title: string): string | null {
+  // 記事の答えに近い数字ほど優先する（勝敗 → 割合 → 点差・得点などの記録 → 年 → 順位・時間）
+  const priority = [
+    /\d+勝\d+敗/,
+    /\d+(?:\.\d+)?%/,
+    /\d+(?:\.\d+)?(?:点差|点|本|試合|アシスト|リバウンド|連勝|連敗)/,
+    /\d{4}年/,
+    /\d+(?:\.\d+)?(?:位|人|秒|分)/,
+  ]
+  for (const re of priority) {
+    const m = title.match(re)
+    if (m) return m[0]
+  }
+  // 数字がなければ、タイトルの主役の言葉（最初のカタカナ語。「3ポイント」のような数字つきも可）
+  const word = (title.match(/\d?[ァ-ヶー・]{4,}/g) ?? []).map((w) => w.replace(/^・|・$/g, '').split('・')[0]).find((w) => w.length >= 3)
+  return word ?? null
+}
+
+/** 背景の飾り: バスケットボールのハーフコートの線（データではない） */
+function courtSvg(w: number, h: number): string {
+  // ゴール側を下にしたハーフコート。幅 w に合わせて拡大する
+  const s = w / 500
+  const y0 = h - 470 * s
+  const t = (x: number, y: number) => `${(x * s).toFixed(1)},${(y0 + y * s).toFixed(1)}`
+  return `<svg class="court" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${(3 * s).toFixed(1)}">
+<rect x="${(10 * s).toFixed(1)}" y="${(y0 + 10 * s).toFixed(1)}" width="${(480 * s).toFixed(1)}" height="${(450 * s).toFixed(1)}"/>
+<rect x="${(170 * s).toFixed(1)}" y="${(y0 + 270 * s).toFixed(1)}" width="${(160 * s).toFixed(1)}" height="${(190 * s).toFixed(1)}"/>
+<circle cx="${(250 * s).toFixed(1)}" cy="${(y0 + 270 * s).toFixed(1)}" r="${(60 * s).toFixed(1)}"/>
+<path d="M${t(30, 460)} L${t(30, 320)} A${(220 * s).toFixed(1)},${(220 * s).toFixed(1)} 0 0 1 ${t(470, 320)} L${t(470, 460)}"/>
+<circle cx="${(250 * s).toFixed(1)}" cy="${(y0 + 10 * s).toFixed(1)}" r="${(60 * s).toFixed(1)}"/>
+<circle cx="${(250 * s).toFixed(1)}" cy="${(y0 + 420 * s).toFixed(1)}" r="${(7.5 * s).toFixed(1)}"/>
+<line x1="${(220 * s).toFixed(1)}" y1="${(y0 + 435 * s).toFixed(1)}" x2="${(280 * s).toFixed(1)}" y2="${(y0 + 435 * s).toFixed(1)}"/>
+</svg>`
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-function pageHtml(title: string, category: string, figure: string): string {
+/** 図のない記事の右側: コートの線の上に、タイトルの主役の数字を大きく置く */
+function titleCard(title: string, category: string): string {
+  const hero = heroOf(title)
+  return `<div class="card">${courtSvg(640, 520)}<div class="hero-wrap">${
+    hero ? `<div class="hero" id="card-hero">${esc(hero)}</div>` : `<div class="hero hero-cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div>`
+  }</div></div>`
+}
+
+/** 一覧の小さい枠用の正方形版: 主役の数字（なければカテゴリ）だけを大きく */
+function squareHtml(title: string, category: string): string {
+  const hero = heroOf(title)
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8">${fontLinks()}<style>
+html, body { margin: 0; width: ${SQ}px; height: ${SQ}px; overflow: hidden; background: #fff; }
+.sq { position: relative; width: ${SQ}px; height: ${SQ}px; box-sizing: border-box; border-top: 14px solid #D32F2F; font-family: 'LINE Seed JP', sans-serif; display: flex; align-items: center; justify-content: center; }
+.court { position: absolute; left: 0; bottom: 0; color: #E9E9E9; }
+.hero { position: relative; font-weight: 800; color: #D32F2F; letter-spacing: -0.03em; text-align: center; line-height: 1.05; padding: 0 24px; }
+.cat { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.14em; color: #161616; }
+</style></head><body><div class="sq">${courtSvg(SQ, SQ - 14)}<div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div>
+<div class="hero" id="hero">${esc(hero ?? CATEGORY_LABEL[category] ?? 'NBA')}</div></div></body></html>`
+}
+
+const fontLinks = () =>
+  [400, 700, 800]
+    .map((w) => `<link rel="stylesheet" href="file://${path.join(ROOT, 'node_modules', '@fontsource', 'line-seed-jp', `${w}.css`)}">`)
+    .join('')
+
+function pageHtml(title: string, category: string, figure: string | null): string {
   const css = fs
     .readFileSync(path.join(ROOT, 'app', 'globals.css'), 'utf-8')
     // Tailwind の指示（ブラウザが解釈しない）を外す
@@ -88,9 +154,14 @@ h1 { margin: 18px 0 0; font-size: 46px; line-height: 1.28; font-weight: 800; let
 .fig { position: absolute; top: 0; left: 0; width: 620px; transform-origin: top left; }
 .fig .viz { margin: 0; }
 .fig .viz-source, .fig .viz-table, .fig .viz-tip { display: none; }
+.card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.card .court { position: absolute; left: 0; bottom: 0; color: #E9E9E9; }
+.hero-wrap { position: relative; text-align: center; }
+.hero { font-size: 132px; font-weight: 800; color: #D32F2F; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
+.hero-cat { font-size: 64px; letter-spacing: 0.08em; color: #161616; }
 </style></head><body><div class="thumb">
 <div class="left"><div><div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div><h1>${esc(title)}</h1></div><div class="brand">NBA COURT VISION</div></div>
-<div class="right"><div class="fig article-prose">${figure}</div></div>
+<div class="right">${figure ? `<div class="fig article-prose">${figure}</div>` : titleCard(title, category)}</div>
 </div></body></html>`
 }
 
@@ -98,7 +169,7 @@ export async function makeThumbnails(files: string[]): Promise<string[]> {
   const jobs = files
     .map((f) => ({ f, a: readArticle(f) }))
     .map(({ f, a }) => ({ f, a, fig: a ? pickFigure(a.meta.title, a.body) : null }))
-    .filter((j) => j.a && j.fig)
+    .filter((j) => j.a)
   if (jobs.length === 0) return []
 
   fs.mkdirSync(OUT_DIR, { recursive: true })
@@ -107,7 +178,7 @@ export async function makeThumbnails(files: string[]): Promise<string[]> {
   try {
     for (const { a, fig } of jobs) {
       const { meta } = a!
-      const html = pageHtml(meta.title, meta.category, fig!.markup)
+      const html = pageHtml(meta.title, meta.category, fig?.markup ?? null)
       const tmp = path.join(os.tmpdir(), `thumb-${meta.slug}.html`)
       fs.writeFileSync(tmp, html, 'utf-8')
       const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 })
@@ -116,7 +187,14 @@ export async function makeThumbnails(files: string[]): Promise<string[]> {
       // 図を右側の枠に収まる大きさにする
       await page.evaluate(() => {
         const box = document.querySelector('.right') as HTMLElement
-        const fig = document.querySelector('.fig') as HTMLElement
+        const fig = document.querySelector('.fig') as HTMLElement | null
+        if (!fig) {
+          // タイトルカード（図なし）: 主役の言葉が右側の枠に収まるまで文字を小さくする
+          const hero = document.getElementById('card-hero')
+          let size = 132
+          while (hero && hero.scrollWidth > box.clientWidth - 40 && size > 48) hero.style.fontSize = `${(size -= 4)}px`
+          return
+        }
         // 小さい図は少し拡大してよい（1.3倍まで）。右側の枠の中で上下左右の中央に置く
         const s = Math.min(box.clientWidth / fig.scrollWidth, box.clientHeight / fig.scrollHeight, 1.3)
         fig.style.transform = `scale(${s})`
@@ -127,8 +205,24 @@ export async function makeThumbnails(files: string[]): Promise<string[]> {
       await page.close()
       const out = path.join(OUT_DIR, `${meta.slug}.jpg`)
       fs.writeFileSync(out, await sharp(png).jpeg({ quality: 86, progressive: true }).toBuffer())
-      console.log(`🖼 サムネイル: ${path.relative(ROOT, out)}`)
+      console.log(`🖼 サムネイル: ${path.relative(ROOT, out)}${fig ? '' : '（タイトルカード）'}`)
       made.push(out)
+
+      // 正方形版（一覧の小さい枠用）。数字の大きさは枠に収まるように合わせる
+      const sqTmp = path.join(os.tmpdir(), `thumb-${meta.slug}-sq.html`)
+      fs.writeFileSync(sqTmp, squareHtml(meta.title, meta.category), 'utf-8')
+      const sq = await browser.newPage({ viewport: { width: SQ, height: SQ }, deviceScaleFactor: 1 })
+      await sq.goto(`file://${sqTmp}`, { waitUntil: 'load' })
+      await sq.evaluate(() => document.fonts.ready)
+      await sq.evaluate(() => {
+        const el = document.getElementById('hero')!
+        let size = 220
+        el.style.fontSize = `${size}px`
+        while ((el.scrollWidth > 540 || el.scrollHeight > 380) && size > 48) el.style.fontSize = `${(size -= 6)}px`
+      })
+      const sqOut = path.join(OUT_DIR, `${meta.slug}-sq.jpg`)
+      fs.writeFileSync(sqOut, await sharp(await sq.screenshot({ type: 'png' })).jpeg({ quality: 86, progressive: true }).toBuffer())
+      await sq.close()
     }
   } finally {
     await browser.close()
