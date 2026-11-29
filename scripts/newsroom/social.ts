@@ -14,6 +14,7 @@
 import * as crypto from 'crypto'
 import { createClient } from '@supabase/supabase-js'
 import { LABELS, appendSummary, commentIssue, ensureLabels, gh, ghJson, todayJST } from './_lib'
+import { REPROMOTE_MARK } from './post-insights'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
 
@@ -241,7 +242,9 @@ async function main() {
     const url = promo.text.match(/https?:\/\/\S+/)?.[0] ?? ''
     ready.push({ issue, text: promo.text, article: { title: data.title, excerpt: data.excerpt, url }, publishedAt: data.published_at })
   }
-  ready.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt))
+  // 新しい記事の告知を先に、再告知はその日の枠が余ったときだけ（それぞれ公開が古い順）
+  const isRe = (i: PromoIssue) => (i.body.includes(REPROMOTE_MARK) ? 1 : 0)
+  ready.sort((a, b) => isRe(a.issue) - isRe(b.issue) || a.publishedAt.localeCompare(b.publishedAt))
 
   /**
    * 記事URLに流入元タグ（UTM）を付ける。GA4 で SNS ごとの流入を「直接」と分けて数えるため。

@@ -197,3 +197,47 @@ export async function fetchAnalytics({ days = 7, top = 5 }: Partial<Options> = {
   }
   return report
 }
+
+// ─── 記事ごとの数字（マーケ担当の学習・再告知用）─────────────────────
+export type ArticleStats = {
+  /** 記事のパス（/articles/<slug>）→ 期間中のページビュー */
+  views: Map<string, number>
+  /** 記事のパス → Bluesky 経由のセッション（utm_source=bluesky で入ってきた人） */
+  blueskySessions: Map<string, number>
+}
+
+/** GA4 から、記事ごとのページビューと Bluesky 経由の流入を取る。認証情報がない・失敗したときは null */
+export async function fetchArticleStats(days = 28): Promise<ArticleStats | null> {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+  const propertyId = process.env.GA4_PROPERTY_ID
+  if (!raw || !propertyId) return null
+  try {
+    const token = await getAccessToken(JSON.parse(raw) as ServiceAccount)
+    const url = `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`
+    const dateRanges = [{ startDate: `${days}daysAgo`, endDate: 'yesterday' }]
+    const [pages, social] = await Promise.all([
+      googlePost<GaReport>(url, token, {
+        dateRanges,
+        dimensions: [{ name: 'pagePath' }],
+        metrics: [{ name: 'screenPageViews' }],
+        dimensionFilter: { filter: { fieldName: 'pagePath', stringFilter: { matchType: 'BEGINS_WITH', value: '/articles/' } } },
+        limit: 500,
+      }),
+      googlePost<GaReport>(url, token, {
+        dateRanges,
+        dimensions: [{ name: 'landingPage' }],
+        metrics: [{ name: 'sessions' }],
+        dimensionFilter: { filter: { fieldName: 'sessionSource', stringFilter: { matchType: 'EXACT', value: 'bluesky' } } },
+        limit: 500,
+      }),
+    ])
+    const toMap = (r: GaReport) =>
+      new Map(
+        (r.rows ?? []).map((row) => [row.dimensionValues![0].value.split('?')[0], Number(row.metricValues[0].value)] as const),
+      )
+    return { views: toMap(pages), blueskySessions: toMap(social) }
+  } catch (err) {
+    console.warn(`⚠️  GA4（記事ごとの数字）: ${err instanceof Error ? err.message : err}`)
+    return null
+  }
+}

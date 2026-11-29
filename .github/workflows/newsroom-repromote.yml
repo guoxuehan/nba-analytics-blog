@@ -1,0 +1,47 @@
+name: "マーケ: 過去記事の再告知"
+
+# 毎日、公開から日がたった記事のうち「いま読む価値がある」1本の再告知案を作る。
+# 投稿は SNS 自動投稿（毎時）が行う。新しい記事の告知を優先し、その日の投稿枠が余ったときだけ再告知を投稿する。
+on:
+  schedule:
+    - cron: '43 2 * * *' # 日本時間 11:43（昼休みの投稿に間に合うように）
+  workflow_dispatch:
+
+concurrency:
+  group: newsroom-repromote
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  repromote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com' }}
+      # GA4（未設定なら、よく読まれた順ではなく、告知から日がたった順で選ぶ）
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Claude Code をインストール（サブスクで動かすため）
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: 📣 再告知の配信案を作る
+        run: npx tsx scripts/newsroom/repromote.ts
