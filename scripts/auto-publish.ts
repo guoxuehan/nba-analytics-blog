@@ -100,10 +100,9 @@ export function computeScore(filepath: string): number {
     body.split('\n').find((l) => l.trim().length > 0 && !l.startsWith('#')) ?? ''
   if (!/を分析する|を検証する/.test(firstParagraph)) score += 10
 
-  // 10. 数字入りh2ボーナス（+3点/個、最大15点）
-  score += Math.min(h2s.filter((h) => /[0-9０-９]/.test(h)).length * 3, 15)
-
-  return score
+  // 見出しに数字を入れる加点（旧10.）はやめた。見出しが数字のラベルになり、話の筋が追えなくなるため。
+  // 筋の良し悪しは校閲デスクが見る。残りの項目（満点85点）を100点満点に換算する
+  return Math.round((score * 100) / 85)
 }
 
 // ─── X投稿文の抽出 ──────────────────────────────────────────────────

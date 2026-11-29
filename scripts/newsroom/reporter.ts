@@ -41,7 +41,7 @@ type Pitch = {
   focus: string
   hypothesis: string
   test: string
-  angle: string
+  answer: string
   why_now: string
   writer_brief: string
   facts: string[]
@@ -58,7 +58,7 @@ const PITCH_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'angle', 'why_now', 'writer_brief', 'facts', 'hee'],
+        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'answer', 'why_now', 'writer_brief', 'facts', 'hee'],
         properties: {
           kind: {
             type: 'string',
@@ -76,7 +76,11 @@ const PITCH_SCHEMA = {
             type: 'string',
             description: '仮説の確かめ方（1〜2文）。何と何を、どの数字で比べるか。取材データのどの行で確かめられるか',
           },
-          angle: { type: 'string', description: '記事が立てる1つの問いと切り口（2〜3文）' },
+          answer: {
+            type: 'string',
+            description:
+              '記事の答え（1〜2文）。仮説を検証すると取材データから何が言えるか。記事の筋はこの一文で決まる（例:「勝率では東西首位も西の3強も互角。ただし首位対決では、得点を分散したスパーズが上回った」）',
+          },
           why_now: { type: 'string', description: '今日出す理由（1〜2文）' },
           writer_brief: { type: 'string', description: 'ライターへの具体的な指示（3〜5文）' },
           facts: {
@@ -192,8 +196,8 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
     '## 検証の方法',
     p.test,
     '',
-    '## 切り口',
-    p.angle,
+    '## 答え（取材データで言える結論）',
+    p.answer,
     '',
     '## なぜ今日か',
     p.why_now,
