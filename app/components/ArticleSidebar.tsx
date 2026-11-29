@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { type Post, getCategoryGradient, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
+import { type Post, getCategoryGradient, getCategoryLabel, formatDate, getPostDate, getSquareThumbnail } from '@/lib/posts'
 
 // ─── サイドバーの記事アイテム ─────────────────────────────────
 
@@ -16,7 +16,7 @@ function SidebarPostItem({ post }: { post: Post }) {
       >
         {post.thumbnail_url ? (
           <Image
-            src={post.thumbnail_url}
+            src={getSquareThumbnail(post.thumbnail_url)}
             alt={post.title}
             fill
             className="object-cover"
