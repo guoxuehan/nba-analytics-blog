@@ -1,0 +1,49 @@
+name: "編集部: 公開済み記事の取り込み"
+
+# 管理画面や旧パイプラインで公開し、リポジトリにない記事を content/articles/ に取り込み、
+# import/articles-<日付> ブランチに push する（改稿やサムネイル作成の前準備）。PR は作らない
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'この日（日本時間）以降に公開した記事を取り込む'
+        required: true
+        default: '2026-11-01'
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SINCE: ${{ inputs.since }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: 📥 取り込み
+        run: npx tsx scripts/newsroom/import-articles.ts
+
+      - name: ブランチに push
+        run: |
+          if [ -z "$(git status --porcelain content/)" ]; then echo "取り込む記事はありません"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          BRANCH="import/articles-$(date -u +%Y%m%d%H%M)"
+          git checkout -b "$BRANCH"
+          git add content/
+          git commit -m "取り込み: ${SINCE} 以降に公開した記事"
+          git push -u origin "$BRANCH"
+          echo "### push 先: $BRANCH" >> "$GITHUB_STEP_SUMMARY"
