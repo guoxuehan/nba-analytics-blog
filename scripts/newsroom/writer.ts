@@ -9,7 +9,6 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
 import {
   ARTICLE_RULES,
@@ -18,7 +17,6 @@ import {
   MODEL,
   REAL_DATA_INSTRUCTION,
   logUsageSummary,
-  recordUsage,
 } from '../auto-generate'
 import { removeInvalidCharts, stripCharts } from '../../lib/chart'
 import { addCharts } from './graphics-desk'
@@ -30,6 +28,7 @@ import {
   LABELS,
   NOTES_DIR,
   appendSummary,
+  callText,
   commentIssue,
   dispatchWorkflow,
   gh,
@@ -61,23 +60,15 @@ async function slugTaken(slug: string): Promise<boolean> {
 }
 
 async function writeDraft(brief: string, hasData: boolean): Promise<string> {
-  const client = new Anthropic()
   const dataInstruction = hasData ? `\n\n${REAL_DATA_INSTRUCTION}\n\n---\n\n` : '\n\n---\n\n'
-  const stream = client.messages.stream({
+  const text = await callText({
     model: MODEL,
-    max_tokens: MAX_TOKENS,
-    output_config: { effort: EFFORT },
+    maxTokens: MAX_TOKENS,
+    effort: EFFORT,
     system: loadPersona('writer'),
-    messages: [{ role: 'user', content: `${ARTICLE_RULES}${dataInstruction}${brief}` }],
+    user: `${ARTICLE_RULES}${dataInstruction}${brief}`,
   })
-  const final = await stream.finalMessage()
-  recordUsage(MODEL, final.usage)
-  if (final.stop_reason === 'refusal') throw new Error('モデルが執筆を断りました')
-  if (final.stop_reason === 'max_tokens') throw new Error('出力上限に達し、記事が途中で切れました')
-  return final.content
-    .map((b) => (b.type === 'text' ? b.text : ''))
-    .join('')
-    .replace(/---XPOST---[\s\S]*?---XPOST---/, '') // X投稿文はマーケ担当が公開時に作る
+  return text.replace(/---XPOST---[\s\S]*?---XPOST---/, '') // X投稿文はマーケ担当が公開時に作る
 }
 
 async function main() {

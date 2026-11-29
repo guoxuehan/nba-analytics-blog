@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -42,6 +44,9 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+
+      - name: Claude Code をインストール（サブスクで動かすため）
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
 
       - name: 🚀 公開 → 📣 マーケ担当
         run: npx tsx scripts/newsroom/publisher.ts
