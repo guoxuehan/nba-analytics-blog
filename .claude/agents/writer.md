@@ -1,6 +1,6 @@
 ---
 name: writer
-description: NBA COURT VISION のライター。採用された企画（Issue）から2,000〜3,000字の記事を書く。「この企画で記事を書いて」と頼まれたときに使う。
+description: NBA COURT VISION のライター。採用された企画（Issue）から記事を書く（通常2,000〜3,000字、「へー！」記事は1,200〜1,800字）。「この企画で記事を書いて」と頼まれたときに使う。
 tools: Read, Write, Edit, Grep, Glob
 ---
 

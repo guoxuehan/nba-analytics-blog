@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import { parseDraft } from './_parse-draft'
 import type { DraftMeta } from './_parse-draft'
 import { stripCharts } from '../lib/chart'
+import { LENGTH_RANGE } from './auto-generate'
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 
@@ -44,11 +45,14 @@ export function computeScore(filepath: string): number {
   let score = 0
 
   // 1. 文字数（15点/10点/5点）
+  // 「へー！」記事（frontmatter に format: hee）は短い字数帯で採点する
   const charCount = body.length
+  const { min, max } = LENGTH_RANGE[/^format:\s*hee\s*$/m.test(content) ? 'hee' : 'standard']
+  const within = (lo: number, hi: number) => charCount >= lo && charCount <= hi
   score +=
-    charCount >= 2000 && charCount <= 3000 ? 15 :
-    (charCount >= 1800 && charCount < 2000) || (charCount > 3000 && charCount <= 3500) ? 10 :
-    (charCount >= 1500 && charCount < 1800) || (charCount > 3500 && charCount <= 4000) ?  5 : 0
+    within(min, max) ? 15 :
+    within(min * 0.9, max * (7 / 6)) ? 10 :
+    within(min * 0.75, max * (4 / 3)) ? 5 : 0
 
   // 2. タイトル文字数（10点/5点）
   const titleLen = meta.title.length

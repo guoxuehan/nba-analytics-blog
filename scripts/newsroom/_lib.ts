@@ -238,7 +238,7 @@ export async function callJson<T>(opts: CallOpts & { schema: Record<string, unkn
 }
 
 // ─── 記事ファイル ────────────────────────────────────────────────────
-export type ArticleFile = { meta: DraftMeta & { issue?: number }; body: string }
+export type ArticleFile = { meta: DraftMeta & { issue?: number; format?: 'hee' }; body: string }
 
 const oneLine = (s: string) => s.replace(/\s*\r?\n\s*/g, ' ').trim()
 
@@ -252,6 +252,7 @@ export function serializeArticle({ meta, body }: ArticleFile): string {
     `excerpt: ${oneLine(meta.excerpt)}`,
   ]
   if (meta.issue) lines.push(`issue: ${meta.issue}`)
+  if (meta.format === 'hee') lines.push('format: hee') // 「へー！」記事（短い字数帯で採点する）
   lines.push('---', '', body.trim(), '')
   return lines.join('\n')
 }
@@ -261,7 +262,8 @@ export function readArticle(filepath: string): ArticleFile | null {
   const parsed = parseDraft(raw)
   if (!parsed) return null
   const issue = raw.match(/^issue:\s*(\d+)/m)?.[1]
-  return { meta: { ...parsed.meta, issue: issue ? parseInt(issue, 10) : undefined }, body: parsed.body }
+  const format = /^format:\s*hee\s*$/m.test(raw.split(/^---\s*$/m).slice(0, 2).join('')) ? ('hee' as const) : undefined
+  return { meta: { ...parsed.meta, issue: issue ? parseInt(issue, 10) : undefined, format }, body: parsed.body }
 }
 
 const CATEGORY_JA: Record<string, string> = {
