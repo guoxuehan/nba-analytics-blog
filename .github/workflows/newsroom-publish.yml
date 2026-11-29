@@ -10,6 +10,11 @@ on:
     paths:
       - 'content/articles/**'
   workflow_dispatch:
+    inputs:
+      promote:
+        description: '配信案だけ作り直す記事の slug（空白区切り）。空なら通常の公開処理'
+        required: false
+        default: ''
 
 # 公開処理は全記事を毎回照合するので、待機中の実行が置き換わっても取りこぼさない
 concurrency:
@@ -49,4 +54,11 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.332
 
       - name: 🚀 公開 → 📣 マーケ担当
+        if: inputs.promote == ''
         run: npx tsx scripts/newsroom/publisher.ts
+
+      - name: 📣 配信案だけ作り直す
+        if: inputs.promote != ''
+        env:
+          SLUGS: ${{ inputs.promote }}
+        run: npx tsx scripts/newsroom/marketer.ts $SLUGS
