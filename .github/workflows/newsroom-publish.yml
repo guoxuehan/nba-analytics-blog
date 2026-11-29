@@ -15,6 +15,10 @@ on:
         description: '配信案だけ作り直す記事の slug（空白区切り）。空なら通常の公開処理'
         required: false
         default: ''
+      unpublish:
+        description: '非公開にする記事の slug（空白区切り）。公開処理は行わない'
+        required: false
+        default: ''
 
 # 公開処理は全記事を毎回照合するので、待機中の実行が置き換わっても取りこぼさない
 concurrency:
@@ -57,11 +61,28 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.332
 
       - name: 🚀 公開 → 📣 マーケ担当
-        if: inputs.promote == ''
+        if: inputs.promote == '' && inputs.unpublish == ''
         run: npx tsx scripts/newsroom/publisher.ts
 
       - name: 📣 配信案だけ作り直す
-        if: inputs.promote != ''
+        if: inputs.promote != '' && inputs.unpublish == ''
         env:
           SLUGS: ${{ inputs.promote }}
         run: npx tsx scripts/newsroom/marketer.ts $SLUGS
+
+      - name: 🙈 非公開にする
+        if: inputs.unpublish != ''
+        env:
+          SLUGS: ${{ inputs.unpublish }}
+        run: |
+          node --input-type=module -e "
+          import { createClient } from '@supabase/supabase-js'
+          const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+          let failed = 0
+          for (const slug of process.env.SLUGS.split(/\\s+/).filter(Boolean)) {
+            const { data, error } = await sb.from('articles').update({ published: false, updated_at: new Date().toISOString() }).eq('slug', slug).select('slug, published')
+            if (error || !data?.length) { console.error('❌ ' + slug + ': ' + (error?.message ?? '記事が見つからないか、更新が許可されていません')); failed++ }
+            else console.log('🙈 非公開: ' + slug + '（published=' + data[0].published + '）')
+          }
+          process.exit(failed ? 1 : 0)
+          "

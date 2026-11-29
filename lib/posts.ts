@@ -206,3 +206,10 @@ export async function getRecentPosts(excludeSlug: string, limit = 5): Promise<Po
 export function getSquareThumbnail(url: string): string {
   return /^\/images\/thumbnails\/[a-z0-9-]+\.jpg$/.test(url) ? url.replace(/\.jpg$/, '-sq.jpg') : url
 }
+
+/**
+ * トップページの注目記事に重ねる絵（編集部が作ったサムネイルにだけある。透明な PNG）。なければ null
+ */
+export function getHeroVisual(url: string | null): string | null {
+  return url && /^\/images\/thumbnails\/[a-z0-9-]+\.jpg$/.test(url) ? url.replace(/\.jpg$/, '-hero.png') : null
+}
