@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { label: 'チーム分析', href: '/category/team_analysis' },
   { label: '戦術', href: '/category/tactics' },
   { label: 'データ', href: '/category/data' },
+  { label: '今季の数字', href: '/season' },
   { label: 'チーム', href: '/teams' },
   { label: '選手', href: '/players' },
 ]

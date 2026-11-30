@@ -25,6 +25,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     })),
     {
+      url: `${SITE_URL}/season`,
+      changeFrequency: 'daily' as const,
+      priority: 0.8,
+    },
+    {
       url: `${SITE_URL}/teams`,
       changeFrequency: 'daily' as const,
       priority: 0.7,
