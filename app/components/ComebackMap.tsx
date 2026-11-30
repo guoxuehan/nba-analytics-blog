@@ -17,9 +17,9 @@ export type ComebackData = {
 
 const MIN_GAMES = 10
 const W = 640
-const LABEL_W = 78
+const LABEL_W = 92
 const TOP = 50
-const CELL_H = 44
+const CELL_H = 48
 const COL_W = (W - LABEL_W - 8) / 9
 
 export function ComebackMap({ data, title, subtitle }: { data: ComebackData; title: string; subtitle: string }) {
@@ -36,17 +36,17 @@ export function ComebackMap({ data, title, subtitle }: { data: ComebackData; tit
       </figcaption>
       <div className="viz-plot" onPointerLeave={() => setHover(null)}>
         <svg viewBox={`0 0 ${W} ${height}`} width="100%" role="img" aria-hidden="true">
-          <text x={LABEL_W + (COL_W * 9) / 2} y={22} className="viz-tick" textAnchor="middle">
+          <text x={LABEL_W + (COL_W * 9) / 2} y={20} className="viz-tick" textAnchor="middle" style={{ fontSize: 15 }}>
             第4Q 残り時間 →
           </text>
           {data.left.map((left, c) => (
-            <text key={left} x={LABEL_W + COL_W * (c + 0.5)} y={TOP - 6} className="viz-tick" textAnchor="middle">
+            <text key={left} x={LABEL_W + COL_W * (c + 0.5)} y={TOP - 8} className="viz-tick" textAnchor="middle" style={{ fontSize: 16 }}>
               {left}分
             </text>
           ))}
           {data.deficits.map((d, r) => (
             <g key={d.lo}>
-              <text x={LABEL_W - 8} y={TOP + CELL_H * (r + 0.5) + 4} className="viz-tick" textAnchor="end">
+              <text x={LABEL_W - 8} y={TOP + CELL_H * (r + 0.5) + 5} className="viz-tick" textAnchor="end" style={{ fontSize: 16 }}>
                 {d.label}差
               </text>
               {data.left.map((left, c) => {
@@ -72,7 +72,7 @@ export function ComebackMap({ data, title, subtitle }: { data: ComebackData; tit
                       y={py + CELL_H / 2 + 5}
                       textAnchor="middle"
                       className={rate >= 0.25 ? 'viz-value viz-strong' : 'viz-tick'}
-                      style={rate >= 0.3 ? { fill: '#fff' } : undefined}
+                      style={{ fontSize: 19, ...(rate >= 0.3 ? { fill: '#fff' } : {}) }}
                     >
                       {enough ? `${Math.round(rate * 100)}%` : '–'}
                     </text>
@@ -81,7 +81,7 @@ export function ComebackMap({ data, title, subtitle }: { data: ComebackData; tit
               })}
             </g>
           ))}
-          <text x={W - 8} y={height - 8} className="viz-tick" textAnchor="end">
+          <text x={W - 8} y={height - 6} className="viz-tick" textAnchor="end" style={{ fontSize: 14 }}>
             色が濃いほど逆転が多い・「–」は10試合未満
           </text>
         </svg>
