@@ -225,8 +225,8 @@ const shots: Dataset<Shots> = {
       } else {
         data.noDistance++
       }
-      // ESPN は座標のないシュートに大きな負の値を入れることがあるので除く
-      if (x !== null && y !== null && x >= 0 && y >= 0 && x <= 60 && y <= 100) {
+      // ESPN は座標のないシュートに大きな負の値を入れることがあるので除く（コーナー付近は y が −1 程度になるので残す）
+      if (x !== null && y !== null && x >= -3 && y >= -5 && x <= 53 && y <= 100) {
         const key = `${Math.round(x)},${Math.round(y)}`
         const cell = (data.grid[key] ??= [0, 0, 0])
         cell[0]++
