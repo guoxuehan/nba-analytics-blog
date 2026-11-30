@@ -177,7 +177,7 @@ function buildDiscoverySheet(): string[] {
     const shots = read<ShotsData>(file)
     if (!shots || shots.games.length === 0) continue
     const head = label
-      ? `[発見 シュート ${shots.season} ${label} 全${shots.games.length}試合]`
+      ? `[発見 シュート ${shots.season} ${label} ${shots.games.length}試合]`
       : `[発見 シュート ${shots.season} ${shots.through}まで${shots.games.length}試合]`
     const range = (a: [number, number][], lo: number, hi: number) =>
       a.slice(lo, hi + 1).reduce(([n, m], [x, y]) => [n + x, m + y] as [number, number], [0, 0] as [number, number])
