@@ -1,8 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "bash scripts/vercel-ignore-build.sh",
-  "crons": [
-    { "path": "/api/cron/newsroom?job=viz", "schedule": "0 7 * * *" },
-    { "path": "/api/cron/newsroom?job=meeting", "schedule": "0 8 * * *" }
-  ]
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh"
 }

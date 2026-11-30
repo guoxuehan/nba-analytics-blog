@@ -3,8 +3,8 @@ import type { NextRequest } from 'next/server'
 /**
  * ⏰ 編集部の定時起動（Vercel Cron → GitHub Actions）
  *
- * GitHub の定時実行（schedule）は混むと8〜10時間遅れるため、時刻どおりに動く Vercel Cron から
- * ワークフローを起動する（workflow_dispatch）。GitHub 側の schedule は予備として残す。
+ * いまの朝会の起動は Claude Code の定時タスク（毎日 16:41 JST、集計 → 朝会）が行っている。
+ * これは予備の仕組み: vercel.json に crons を足し、Vercel に下の環境変数を入れると、Vercel Cron から起動できる。
  *
  * - 呼び出し元の確認: Vercel Cron は環境変数 CRON_SECRET を Authorization: Bearer で送る
  * - 起動に使うトークン: GITHUB_DISPATCH_TOKEN（このリポジトリの Actions: Read and write だけを許した fine-grained token）
