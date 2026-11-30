@@ -171,19 +171,34 @@ function buildDiscoverySheet(): string[] {
     }
   }
 
-  const shots = read<{ season: string; through: string; games: string[]; dist2: [number, number][]; dist3: [number, number][]; grid: Record<string, number[]> }>('shots.json')
-  if (shots && shots.games.length > 0) {
-    const head = `[発見 シュート ${shots.season} ${shots.through}まで${shots.games.length}試合]`
+  // シュート: 今季と、比べるための昨季（レギュラーシーズン・プレーオフ）
+  type ShotsData = { season: string; through: string; games: string[]; dist2: [number, number][]; dist3: [number, number][]; grid: Record<string, number[]>; noDistance: number }
+  for (const [file, label] of [['shots.json', ''], ['shots-2025-26-regular.json', 'レギュラーシーズン'], ['shots-2025-26-playoffs.json', 'プレーオフ']] as const) {
+    const shots = read<ShotsData>(file)
+    if (!shots || shots.games.length === 0) continue
+    const head = label
+      ? `[発見 シュート ${shots.season} ${label} 全${shots.games.length}試合]`
+      : `[発見 シュート ${shots.season} ${shots.through}まで${shots.games.length}試合]`
     const range = (a: [number, number][], lo: number, hi: number) =>
       a.slice(lo, hi + 1).reduce(([n, m], [x, y]) => [n + x, m + y] as [number, number], [0, 0] as [number, number])
+    const perShot = (pts: number, n: number, m: number) => (n ? ((pts * m) / n).toFixed(2) : '-')
     for (const [lo, hi] of [[22, 23], [24, 25], [26, 27], [28, 30]] as const) {
       const [n, m] = range(shots.dist3, lo, hi)
       lines.push(`${head} ${lo}〜${hi}${hi === 30 ? '（以上）' : ''}フィートの3P 成功率 ${pct(m, n)}（${n}本中${m}本）`)
     }
-    for (const [lo, hi, name] of [[10, 16, 'ミドルレンジ（10〜16フィート）'], [17, 22, 'ロングツー（17〜22フィート）']] as const) {
-      const [n, m] = range(shots.dist2, lo, hi)
-      lines.push(`${head} ${name}の2P 成功率 ${pct(m, n)}（${n}本中${m}本、1本あたり ${n ? ((2 * m) / n).toFixed(2) : '-'}点）`)
-    }
+    const [mn, mm] = range(shots.dist2, 10, 16)
+    const [ln, lm] = range(shots.dist2, 17, 30)
+    const [tn, tm] = range(shots.dist3, 0, 30)
+    lines.push(`${head} ミドルレンジ（10〜16フィート）の2P 成功率 ${pct(mm, mn)}（${mn}本中${mm}本、1本あたり ${perShot(2, mn, mm)}点）`)
+    lines.push(`${head} ロングツー（17フィート以上の2P）成功率 ${pct(lm, ln)}（${ln}本中${lm}本、1本あたり ${perShot(2, ln, lm)}点）`)
+    lines.push(`${head} 3P 全体 ${pct(tm, tn)}（${tn}本、1本あたり ${perShot(3, tn, tm)}点）`)
+    // シュート全体（フリースローを除く）に占める割合。距離の記載がないシュートも全体に含める
+    const all = range(shots.dist2, 0, 30)[0] + tn + (shots.noDistance ?? 0)
+    const g = shots.games.length
+    lines.push(
+      `${head} シュート全体（フリースローを除く ${all}本、1試合あたり両チーム計 ${(all / g).toFixed(1)}本）に占める割合: ` +
+        `ロングツー ${pct(ln, all)}（1試合あたり ${(ln / g).toFixed(1)}本） / ミドルレンジ ${pct(mn, all)}（${(mn / g).toFixed(1)}本） / 3P ${pct(tn, all)}（${(tn / g).toFixed(1)}本）`,
+    )
     // コーナー3: コートの両端4フィート以内・エンドラインから9フィート以内の3P（マスごとの3P成功数がある集計だけ）
     let cn = 0, cm = 0, an = 0, am = 0
     for (const [key, [, , t3, m3]] of Object.entries(shots.grid)) {
@@ -192,8 +207,6 @@ function buildDiscoverySheet(): string[] {
       if ((x <= 4 || x >= 46) && y <= 9) { cn += t3; cm += m3 } else { an += t3; am += m3 }
     }
     if (cn > 0) lines.push(`${head} コーナー3の成功率 ${pct(cm, cn)}（${cn}本中${cm}本）/ それ以外の3P ${pct(am, an)}（${an}本中${am}本）`)
-    const [tn, tm] = range(shots.dist3, 0, 30)
-    lines.push(`${head} 3P 全体 ${pct(tm, tn)}（${tn}本、1本あたり ${tn ? ((3 * tm) / tn).toFixed(2) : '-'}点）`)
   }
   return lines
 }
