@@ -90,10 +90,18 @@ export default function HomePage() {
         style={{ background: 'var(--bg-secondary)', padding: '12px 0' }}
       >
         <p
-          className="text-center font-body text-text-secondary"
-          style={{ fontSize: '15px', letterSpacing: '0.05em' }}
+          className="text-center font-heading font-bold uppercase text-text-primary"
+          style={{ fontSize: '20px', letterSpacing: '0.14em', lineHeight: 1.2 }}
         >
-          戦略コンサル × PhDデータサイエンティストが、NBAをデータから解剖する。
+          Beyond the Box Score
+        </p>
+        <p
+          className="text-center font-body text-text-secondary"
+          style={{ fontSize: '13px', letterSpacing: '0.04em', marginTop: '4px', padding: '0 16px' }}
+        >
+          {/* 狭い画面では句の切れ目で折り返す */}
+          <span className="inline-block">戦略コンサル × 物理学PhD。</span>
+          <span className="inline-block">NBAを、仮説と数字で解く。</span>
         </p>
       </div>
 
