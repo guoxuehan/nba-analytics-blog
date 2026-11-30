@@ -9,7 +9,7 @@
  */
 import * as crypto from 'crypto'
 
-type ServiceAccount = { client_email: string; private_key: string }
+export type ServiceAccount = { client_email: string; private_key: string }
 
 export type AnalyticsReport = {
   ga: null | {
@@ -40,12 +40,12 @@ const SCOPES = [
 ].join(' ')
 
 /** サービスアカウントの JWT を署名して、アクセストークンと交換する */
-async function getAccessToken(sa: ServiceAccount): Promise<string> {
+export async function getAccessToken(sa: ServiceAccount, scope: string = SCOPES): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
     iss: sa.client_email,
-    scope: SCOPES,
+    scope,
     aud: 'https://oauth2.googleapis.com/token',
     iat: now,
     exp: now + 3600,
