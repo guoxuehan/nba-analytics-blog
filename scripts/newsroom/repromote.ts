@@ -5,6 +5,7 @@
  * 2. GA4 の直近28日のページビューが多い順に並べる（未設定なら、告知から日がたっている順）
  * 3. マーケ担当が「いま読む価値がある」1本を選ぶ（試合の速報など、時間がたって価値が落ちた記事は選ばない）
  * 4. 再告知の配信Issueを起票する。投稿は SNS 自動投稿が、新しい記事の告知のあと、枠が余ったときに行う
+ * 手動実行で slug を指定すると、1〜3を飛ばしてその記事の再告知案を作る（直した記事をもう一度告知するときなど）
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -41,6 +42,19 @@ async function main() {
     console.log('📣 再告知: 配信待ちの再告知があるため、今日は作りません')
     return
   }
+  // 手動で記事を指定したとき: 選定を飛ばして、その記事の再告知案を作る（直した記事をもう一度告知するときなど）
+  const forced = process.env.REPROMOTE_SLUG?.trim()
+  if (forced) {
+    const article = readArticle(path.join(ARTICLES_DIR, `${forced}.md`))
+    if (!article) throw new Error(`${forced}: 記事ファイルがありません（校閲を通った記事だけを再告知できます）`)
+    const reason = process.env.REPROMOTE_REASON?.trim() || '時間がたっても価値がある内容'
+    const num = await promote(article, new Date().toISOString(), { repromote: true, reason })
+    console.log(`📣 再告知（指定）: ${article.meta.title}（#${num}）`)
+    appendSummary(`### 📣 再告知（指定）\n- #${num} ${article.meta.title}\n- 理由: ${reason}`)
+    logUsageSummary()
+    return
+  }
+
   const recentlyPromoted = new Set(
     promos
       .filter((p) => daysAgo(p.createdAt) < COOLDOWN_DAYS)
