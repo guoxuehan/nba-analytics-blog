@@ -5,7 +5,7 @@ name: "編集部: 朝会（記者 → 編集長）"
 on:
   # GitHub の定時実行は混むと何時間も遅れる（毎時0分は特に混む）。0分を避け、予備の時刻も入れる。
   # 予備が動いたとき、その日の朝会がすでに動いていれば何もしない（下の gate）
-  # 主な起動は Vercel Cron（JST 17時台。app/api/cron/newsroom/route.ts が scheduled=true で起動する）。
+  # 主な起動は Claude Code の定時タスク（毎日 16:41 JST。集計のあと scheduled=true で起動する）。
   # GitHub の定時実行は予備（遅れて動いても、その日の朝会がすでに動いていれば gate で止まる）
   schedule:
     - cron: '37 8 * * *' # JST 17:37（予備）
