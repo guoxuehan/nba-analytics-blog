@@ -6,6 +6,15 @@ on:
   schedule:
     - cron: '43 2 * * *' # 日本時間 11:43（昼休みの投稿に間に合うように）
   workflow_dispatch:
+    inputs:
+      slug:
+        description: '再告知する記事の slug（指定すると、マーケ担当の選定を飛ばしてこの記事の再告知案を作る）'
+        required: false
+        default: ''
+      reason:
+        description: '再告知の理由（slug を指定したとき。空ならマーケ担当が記事から考える）'
+        required: false
+        default: ''
 
 concurrency:
   group: newsroom-repromote
@@ -30,6 +39,8 @@ jobs:
       # GA4（未設定なら、よく読まれた順ではなく、告知から日がたった順で選ぶ）
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
+      REPROMOTE_SLUG: ${{ inputs.slug }}
+      REPROMOTE_REASON: ${{ inputs.reason }}
     steps:
       - uses: actions/checkout@v4
 
