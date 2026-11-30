@@ -10,6 +10,7 @@
  *   data/viz/decided-at.json     試合はいつ決まるか: 勝ったチームが最後にリードを奪った時刻（試合ごと）
  *   data/viz/margins.json        点差の推移: 各試合の1分ごとの点差（ホーム−アウェイ）と勝者。逆転の確率を出す
  *   data/viz/comeback.json       逆転マップ: margins.json から作る「残り時間 × 点差 → 逆転した割合」の表
+ *   data/viz/possessions.json    ポゼッションの行方: 1回の攻撃がどう終わったか（2P・3P・FT・シュート失敗・ターンオーバー）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -51,6 +52,7 @@ export type Play = {
   text?: string
   type?: { text?: string }
   coordinate?: { x?: number; y?: number }
+  team?: { id?: string }
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -259,7 +261,120 @@ const shots: Dataset<Shots> = {
 }
 
 // 図ごとに型は違うが、ここでは共通部分（Base）だけを扱う
-const DATASETS = [scoringClock, decidedAt, margins, shots] as unknown as Dataset<Base>[]
+/**
+ * ポゼッション（1回の攻撃）の行方。ポゼッションは次のどれかで終わる:
+ *   フィールドゴール成功（直後のアンドワンのフリースローまで含める）/ ディフェンスリバウンド / ターンオーバー /
+ *   フリースローの最後の1本の成功 / ピリオド終了
+ * 行方の分け方（優先順）: 2P成功・3P成功 → ターンオーバー → フリースロー（FGが入らずFTを打った）→ シュート失敗 → その他
+ * テクニカルファウルのフリースローは、ボールの持ち主と関係ないので数えない
+ */
+export const POSSESSION_OUTCOMES = ['fg2', 'fg3', 'ft', 'miss', 'tov', 'other'] as const
+export type PossessionOutcome = (typeof POSSESSION_OUTCOMES)[number]
+export type Possessions = Base & {
+  n: number
+  outcomes: Record<PossessionOutcome, { n: number; pts: number }>
+  /** 得点ごとのポゼッション数（0〜4点以上） */
+  ptsHist: number[]
+  /** オフェンスリバウンドを1回以上取ったポゼッション */
+  withOrb: number
+  /** 試合経過の種類ごとの件数（分類を確かめるため） */
+  types: Record<string, number>
+}
+
+const isFt = (t: string) => /free throw/i.test(t)
+const isTechFt = (t: string) => /free throw/i.test(t) && /technical/i.test(t)
+
+export function countPossessions(plays: Play[]): { outcome: PossessionOutcome; pts: number; orb: boolean; log: string[] }[] {
+  const out: { outcome: PossessionOutcome; pts: number; orb: boolean; log: string[] }[] = []
+  let cur = { pts: 0, fg: 0, ft: false, tov: false, orb: false, shot: false, log: [] as string[] }
+  let pendingTeam: string | null = null // 入ったFGのチーム（アンドワンのFTを待っている）
+  const close = (endedBy: 'fg' | 'dreb' | 'tov' | 'ft' | 'period') => {
+    const empty = cur.pts === 0 && !cur.shot && !cur.tov && !cur.ft
+    if (!(endedBy === 'period' && empty)) {
+      const outcome: PossessionOutcome =
+        cur.fg === 2 ? 'fg2' : cur.fg === 3 ? 'fg3' : cur.tov ? 'tov' : cur.ft ? 'ft' : cur.shot ? 'miss' : 'other'
+      out.push({ outcome, pts: cur.pts, orb: cur.orb, log: cur.log })
+    }
+    cur = { pts: 0, fg: 0, ft: false, tov: false, orb: false, shot: false, log: [] }
+    pendingTeam = null
+  }
+  for (const p of plays) {
+    const t = p.type?.text ?? ''
+    const text = p.text ?? ''
+    const team = p.team?.id ?? ''
+    if (isTechFt(t) || isTechFt(text)) continue
+    const ft = isFt(t) || isFt(text)
+    const fga = !!p.shootingPlay && !ft
+    const meaningful = ft || fga || /rebound/i.test(t) || /turnover/i.test(t) || /end (of )?period|end of game/i.test(t) || /jump ball/i.test(t)
+    // 入ったFGのあと: 同じチームのFT（アンドワン）なら続ける。ほかの意味のあるプレーなら、その前でポゼッションを閉じる
+    if (pendingTeam !== null && meaningful && !(ft && team === pendingTeam)) close('fg')
+    if (/end (of )?period|end of game/i.test(t)) {
+      close('period')
+      continue
+    }
+    cur.log.push(t)
+    if (fga) {
+      cur.shot = true
+      if (p.scoringPlay) {
+        cur.pts += p.scoreValue ?? 0
+        cur.fg = (p.scoreValue ?? 2) === 3 ? 3 : 2
+        pendingTeam = team
+      }
+    } else if (ft) {
+      cur.ft = true
+      if (p.scoringPlay) cur.pts += p.scoreValue ?? 1
+      const m = `${t} ${text}`.match(/(\d) of (\d)/)
+      const last = !m || m[1] === m[2]
+      if (last && p.scoringPlay) close('ft')
+    } else if (/offensive rebound/i.test(t)) {
+      if (cur.shot || cur.ft) cur.orb = true
+    } else if (/defensive rebound/i.test(t)) {
+      close('dreb')
+    } else if (/turnover/i.test(t)) {
+      cur.tov = true
+      close('tov')
+    }
+  }
+  if (cur.log.length > 0) close('period')
+  return out
+}
+
+let possessionLogShown = false
+const possessions: Dataset<Possessions> = {
+  file: 'possessions.json',
+  empty: (season) => ({
+    season, through: '', games: [], n: 0,
+    outcomes: Object.fromEntries(POSSESSION_OUTCOMES.map((k) => [k, { n: 0, pts: 0 }])) as Possessions['outcomes'],
+    ptsHist: [0, 0, 0, 0, 0], withOrb: 0, types: {},
+  }),
+  add: (data, _id, plays) => {
+    for (const p of plays) {
+      const t = p.type?.text ?? '(なし)'
+      data.types[t] = (data.types[t] ?? 0) + 1
+    }
+    const list = countPossessions(plays)
+    if (!possessionLogShown) {
+      possessionLogShown = true
+      for (const x of list.slice(0, 25)) console.log(`    ポゼッション見本: ${x.outcome} ${x.pts}点 ${x.orb ? 'OR ' : ''}| ${x.log.join(' → ')}`)
+    }
+    for (const x of list) {
+      data.n++
+      data.outcomes[x.outcome].n++
+      data.outcomes[x.outcome].pts += x.pts
+      data.ptsHist[Math.min(4, x.pts)]++
+      if (x.orb) data.withOrb++
+    }
+  },
+  summary: (d) => {
+    const g = d.games.length || 1
+    const pts = POSSESSION_OUTCOMES.reduce((s, k) => s + d.outcomes[k].pts, 0)
+    const share = POSSESSION_OUTCOMES.map((k) => `${k} ${((100 * d.outcomes[k].n) / (d.n || 1)).toFixed(1)}%`).join(' / ')
+    const top = Object.entries(d.types).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => `${k}:${v}`).join(', ')
+    return `1試合あたり ${(d.n / g / 2).toFixed(1)}ポゼッション（1チーム）・1ポゼッション ${(pts / (d.n || 1)).toFixed(3)}点 / ${share}\n    種類: ${top}`
+  },
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
