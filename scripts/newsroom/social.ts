@@ -12,6 +12,8 @@
  * - DRY_RUN=1 なら投稿せずに表示だけする
  */
 import * as crypto from 'crypto'
+import * as fs from 'fs'
+import * as path from 'path'
 import { createClient } from '@supabase/supabase-js'
 import { LABELS, appendSummary, commentIssue, ensureLabels, gh, ghJson, todayJST } from './_lib'
 import { REPROMOTE_MARK } from './post-insights'
@@ -19,7 +21,7 @@ import { REPROMOTE_MARK } from './post-insights'
 const DRY_RUN = process.env.DRY_RUN === '1'
 
 type PromoIssue = { number: number; title: string; body: string }
-type Article = { title: string; excerpt: string | null; url: string }
+type Article = { title: string; excerpt: string | null; url: string; slug: string }
 type Channel = {
   name: string
   /** 投稿前の長さチェック。問題があれば理由を返す */
@@ -64,6 +66,26 @@ async function bskyCall<T>(method: string, body: object, token?: string): Promis
   return json
 }
 
+/** 記事のサムネイル（グラフ入りの絵、public/images/thumbnails/<slug>.jpg）。Bluesky の画像の上限（約1MB）を超えるものは使わない */
+function thumbnailOf(slug: string): Buffer | null {
+  const file = path.join(process.cwd(), 'public', 'images', 'thumbnails', `${slug}.jpg`)
+  if (!fs.existsSync(file)) return null
+  const buf = fs.readFileSync(file)
+  return buf.length <= 950_000 ? buf : null
+}
+
+/** 画像を Bluesky に上げて、投稿に添えるための参照（blob）を得る */
+async function bskyUploadImage(image: Buffer, token: string): Promise<object> {
+  const res = await fetch(`${BSKY_SERVICE}/com.atproto.repo.uploadBlob`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg', Authorization: `Bearer ${token}` },
+    body: new Uint8Array(image),
+  })
+  const json = (await res.json().catch(() => ({}))) as { blob?: object; message?: string; error?: string }
+  if (!res.ok || !json.blob) throw new Error(`Bluesky uploadBlob ${res.status}: ${json.message ?? json.error ?? ''}`)
+  return json.blob
+}
+
 function blueskyChannel(handle: string, appPassword: string): Channel {
   let session: { accessJwt: string; did: string; handle: string } | null = null
   return {
@@ -78,6 +100,16 @@ function blueskyChannel(handle: string, appPassword: string): Channel {
         { identifier: handle, password: appPassword },
       )
       const { did, accessJwt, handle: actor } = session
+      // リンクカードに記事のサムネイルを付ける（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
+      let thumb: object | undefined
+      const image = thumbnailOf(article.slug)
+      if (image) {
+        try {
+          thumb = await bskyUploadImage(image, accessJwt)
+        } catch (err) {
+          console.warn(`  ⚠️  Bluesky: サムネイルを上げられませんでした（画像なしで投稿します）: ${err instanceof Error ? err.message : err}`)
+        }
+      }
       const { uri } = await bskyCall<{ uri: string }>(
         'com.atproto.repo.createRecord',
         {
@@ -89,10 +121,10 @@ function blueskyChannel(handle: string, appPassword: string): Channel {
             facets: bskyFacets(text),
             langs: ['ja'],
             createdAt: new Date().toISOString(),
-            // 記事のリンクカード
+            // 記事のリンクカード（サムネイル付き）
             embed: {
               $type: 'app.bsky.embed.external',
-              external: { uri: article.url, title: article.title, description: article.excerpt ?? '' },
+              external: { uri: article.url, title: article.title, description: article.excerpt ?? '', ...(thumb ? { thumb } : {}) },
             },
           },
         },
@@ -240,7 +272,7 @@ async function main() {
       .maybeSingle()
     if (!data?.published || !data.published_at || new Date(data.published_at) > new Date()) continue
     const url = promo.text.match(/https?:\/\/\S+/)?.[0] ?? ''
-    ready.push({ issue, text: promo.text, article: { title: data.title, excerpt: data.excerpt, url }, publishedAt: data.published_at })
+    ready.push({ issue, text: promo.text, article: { title: data.title, excerpt: data.excerpt, url, slug: promo.slug }, publishedAt: data.published_at })
   }
   // 新しい記事の告知を先に、再告知はその日の枠が余ったときだけ（それぞれ公開が古い順）
   const isRe = (i: PromoIssue) => (i.body.includes(REPROMOTE_MARK) ? 1 : 0)
@@ -276,7 +308,8 @@ async function main() {
     }
 
     if (DRY_RUN) {
-      console.log(`\n[DRY RUN] #${issue.number}（${graphemes(text)}文字 / X換算 ${xWeightedLength(text)}）\n${text}`)
+      const img = thumbnailOf(article.slug)
+      console.log(`\n[DRY RUN] #${issue.number}（${graphemes(text)}文字 / X換算 ${xWeightedLength(text)} / サムネイル ${img ? `あり ${Math.round(img.length / 1024)}KB` : 'なし'}）\n${text}`)
       summary.push(`- [DRY RUN] #${issue.number} ${issue.title}`)
       continue
     }
