@@ -89,6 +89,11 @@ export default function RootLayout({
             />
             <Script id="google-analytics" strategy="afterInteractive">
               {`
+                // 運営者のブラウザは計測しない（/no-track で設定。管理画面を開いたブラウザも自動で外す）
+                try {
+                  if (location.pathname.indexOf('/admin') === 0) localStorage.setItem('cv_no_track', '1');
+                  if (localStorage.getItem('cv_no_track') === '1') window['ga-disable-${process.env.NEXT_PUBLIC_GA_ID}'] = true;
+                } catch (e) {}
                 window.dataLayer = window.dataLayer || [];
                 function gtag(){dataLayer.push(arguments);}
                 gtag('js', new Date());
