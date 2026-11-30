@@ -199,6 +199,20 @@ export type Shots = Base & {
   noDistance: number
 }
 
+/**
+ * 3P かどうか。ESPN の文章は、外れた3Pに「three point」と書かないことがある（「26-foot running jump shot」、ブロックされたシュートなど）。
+ * 1. 入ったシュートは得点（3点か）で決める  2. 文章に「three point」「two point」とあればそれに従う
+ * 3. 座標があれば位置で決める: ESPN の座標はリングがほぼ (25, 0)。リングから23.75フィートより遠いか、コーナー（横に22フィートより外）なら3P
+ * 4. 座標がなければ、文章の距離が24フィート以上なら3P
+ */
+function isThree(made: boolean, value: number | undefined, text: string, typeText: string, dist: number | null, x: number | null, y: number | null): boolean {
+  if (made) return value === 3
+  if (/three point|3-pt/i.test(text) || /three point/i.test(typeText)) return true
+  if (/two point/i.test(text)) return false
+  if (x !== null && y !== null && x >= -3 && y >= -5 && x <= 53 && y <= 100) return Math.abs(x - 25) > 22 || Math.hypot(x - 25, y) > 23.75
+  return dist !== null && dist >= 24
+}
+
 const shots: Dataset<Shots> = {
   file: 'shots.json',
   empty: (season) => ({
@@ -214,11 +228,11 @@ const shots: Dataset<Shots> = {
       const text = p.text ?? ''
       if (/free throw/i.test(typeText) || /free throw/i.test(text)) continue
       const made = !!p.scoringPlay
-      const three = /three point|3-pt/i.test(text) || /three point/i.test(typeText) || (made && p.scoreValue === 3)
       const x = typeof p.coordinate?.x === 'number' ? p.coordinate.x : null
       const y = typeof p.coordinate?.y === 'number' ? p.coordinate.y : null
-      if (data.samples.length < 40) data.samples.push({ text, type: typeText, x, y, made, pts: p.scoreValue ?? 0 })
       const dm = text.match(/(\d+)-foot/)
+      const three = isThree(made, p.scoreValue, text, typeText, dm ? parseInt(dm[1], 10) : null, x, y)
+      if (data.samples.length < 40) data.samples.push({ text, type: typeText, x, y, made, pts: p.scoreValue ?? 0 })
       if (dm) {
         const d = Math.min(30, parseInt(dm[1], 10))
         const bucket = three ? data.dist3 : data.dist2
