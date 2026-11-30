@@ -173,7 +173,7 @@ function buildDiscoverySheet(): string[] {
 
   // シュート: 今季と、比べるための昨季（レギュラーシーズン・プレーオフ）
   type ShotsData = { season: string; through: string; games: string[]; dist2: [number, number][]; dist3: [number, number][]; grid: Record<string, number[]>; noDistance: number }
-  for (const [file, label] of [['shots.json', ''], ['shots-2025-26-regular.json', 'レギュラーシーズン'], ['shots-2025-26-playoffs.json', 'プレーオフ']] as const) {
+  for (const [file, label] of [['shots.json', ''], ['shots-2025-26-early.json', '開幕〜11月29日'], ['shots-2025-26-regular.json', 'レギュラーシーズン'], ['shots-2025-26-playoffs.json', 'プレーオフ']] as const) {
     const shots = read<ShotsData>(file)
     if (!shots || shots.games.length === 0) continue
     const head = label
