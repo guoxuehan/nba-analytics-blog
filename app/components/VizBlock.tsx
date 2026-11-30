@@ -3,6 +3,8 @@
 import decidedAt from '@/data/viz/decided-at.json'
 import scoringClock from '@/data/viz/scoring-clock.json'
 import comeback from '@/data/viz/comeback.json'
+import possessions from '@/data/viz/possessions.json'
+import { PossessionData, PossessionOutcomes } from './PossessionOutcomes'
 import { ComebackData, ComebackMap, lateDeficit } from './ComebackMap'
 import { DecidedAt, DecidedAtData, earlyShare } from './DecidedAt'
 import { ScoringClock, ScoringClockData } from './ScoringClock'
@@ -38,6 +40,17 @@ export function VizBlock({ name }: { name: string }) {
         data={data}
         title={`第4Q残り6分で10点差以上、逆転は${n}試合中${won}試合`}
         subtitle="追っていた側が最後に勝った割合。横＝第4Qの残り時間、縦＝その時点の点差"
+      />
+    )
+  }
+  if (name === 'possession-outcomes') {
+    const data = possessions as PossessionData
+    if (data.n === 0) return null
+    return (
+      <PossessionOutcomes
+        data={data}
+        title="攻撃の約半分は、0点で終わる"
+        subtitle="今季の全ポゼッション（1回の攻撃）が、どう終わったか。得点した終わり方は、1回あたりの平均得点も示した"
       />
     )
   }

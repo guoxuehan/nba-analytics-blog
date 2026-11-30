@@ -171,6 +171,20 @@ function buildDiscoverySheet(): string[] {
     }
   }
 
+  // ポゼッション（1回の攻撃）の行方
+  type PossData = { season: string; through: string; games: string[]; n: number; outcomes: Record<string, { n: number; pts: number }>; ptsHist: number[]; withOrb: number }
+  const poss = read<PossData>('possessions.json')
+  if (poss && poss.n > 0) {
+    const head = `[発見 ポゼッション ${poss.season} ${poss.through}まで${poss.games.length}試合]`
+    const o = poss.outcomes
+    const pts = Object.values(o).reduce((s, x) => s + x.pts, 0)
+    const name: Record<string, string> = { fg2: '2P成功（アンドワンを含む）', fg3: '3P成功（アンドワンを含む）', ft: 'フリースロー（FGが入らずFTを打った）', miss: 'シュート失敗（相手のリバウンド）', tov: 'ターンオーバー', other: 'その他（ピリオド終了など）' }
+    lines.push(`${head} 全${poss.n}ポゼッション（1試合1チームあたり ${(poss.n / poss.games.length / 2).toFixed(1)}回）、1回あたり平均 ${(pts / poss.n).toFixed(2)}点`)
+    lines.push(`${head} ポゼッションの終わり方: ` + Object.keys(name).map((k) => `${name[k]} ${pct(o[k].n, poss.n)}（平均${(o[k].pts / Math.max(1, o[k].n)).toFixed(2)}点）`).join(' / '))
+    lines.push(`${head} 0点で終わったポゼッション ${pct(poss.ptsHist[0], poss.n)} / 1点 ${pct(poss.ptsHist[1], poss.n)} / 2点 ${pct(poss.ptsHist[2], poss.n)} / 3点 ${pct(poss.ptsHist[3], poss.n)} / 4点以上 ${pct(poss.ptsHist[4], poss.n)}`)
+    lines.push(`${head} オフェンスリバウンドを1回以上取ったポゼッション ${pct(poss.withOrb, poss.n)}`)
+  }
+
   // シュート: 今季と、比べるための昨季（レギュラーシーズン・プレーオフ）
   type ShotsData = { season: string; through: string; games: string[]; dist2: [number, number][]; dist3: [number, number][]; grid: Record<string, number[]>; noDistance: number }
   for (const [file, label] of [['shots.json', ''], ['shots-2025-26-early.json', '開幕〜11月29日'], ['shots-2025-26-regular.json', 'レギュラーシーズン'], ['shots-2025-26-playoffs.json', 'プレーオフ']] as const) {
