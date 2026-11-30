@@ -32,6 +32,8 @@ import {
 } from './_lib'
 import { fetchAnalytics } from './analytics'
 
+import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
+
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
 type Pitch = {
@@ -151,6 +153,47 @@ function buildDiscoverySheet(): string[] {
     const blowout = d.filter((g) => g.margin >= 15)
     lines.push(`${head} 最終点差5点以内の試合 ${close.length}試合のうち、第4Q残り5分以降・延長に決着 ${pct(close.filter(late).length, close.length)} / 前半に決着 ${pct(close.filter(firstHalf).length, close.length)}`)
     lines.push(`${head} 最終点差15点以上の試合 ${blowout.length}試合のうち、前半に決着 ${pct(blowout.filter(firstHalf).length, blowout.length)}`)
+  }
+
+  const margins = read<MarginsData>('margins.json')
+  if (margins && margins.margins.length > 0) {
+    const head = `[発見 逆転 ${margins.season} ${margins.through}まで${margins.margins.length}試合]`
+    const table = comebackTable(margins)
+    for (const left of [12, 6, 3, 1]) {
+      const row = table
+        .filter((c) => c.left === left && c.n >= 10)
+        .map((c) => `${c.hi >= 999 ? `${c.lo}点以上` : `${c.lo}〜${c.hi}点`}差 ${pct(c.won, c.n)}（${c.n}試合中${c.won}）`)
+      if (row.length) lines.push(`${head} 第4Q残り${left}分に追っていたチームが勝った割合: ${row.join(' / ')}`)
+    }
+    for (const [left, deficit] of [[6, 10], [3, 7], [12, 15]] as const) {
+      const r = comebackAtLeast(margins, left, deficit)
+      lines.push(`${head} 第4Q残り${left}分に${deficit}点差以上を追った${r.n}試合のうち、逆転勝ち ${r.won}試合（${pct(r.won, r.n)}）`)
+    }
+  }
+
+  const shots = read<{ season: string; through: string; games: string[]; dist2: [number, number][]; dist3: [number, number][]; grid: Record<string, number[]> }>('shots.json')
+  if (shots && shots.games.length > 0) {
+    const head = `[発見 シュート ${shots.season} ${shots.through}まで${shots.games.length}試合]`
+    const range = (a: [number, number][], lo: number, hi: number) =>
+      a.slice(lo, hi + 1).reduce(([n, m], [x, y]) => [n + x, m + y] as [number, number], [0, 0] as [number, number])
+    for (const [lo, hi] of [[22, 23], [24, 25], [26, 27], [28, 30]] as const) {
+      const [n, m] = range(shots.dist3, lo, hi)
+      lines.push(`${head} ${lo}〜${hi}${hi === 30 ? '（以上）' : ''}フィートの3P 成功率 ${pct(m, n)}（${n}本中${m}本）`)
+    }
+    for (const [lo, hi, name] of [[10, 16, 'ミドルレンジ（10〜16フィート）'], [17, 22, 'ロングツー（17〜22フィート）']] as const) {
+      const [n, m] = range(shots.dist2, lo, hi)
+      lines.push(`${head} ${name}の2P 成功率 ${pct(m, n)}（${n}本中${m}本、1本あたり ${n ? ((2 * m) / n).toFixed(2) : '-'}点）`)
+    }
+    // コーナー3: コートの両端4フィート以内・エンドラインから9フィート以内の3P（マスごとの3P成功数がある集計だけ）
+    let cn = 0, cm = 0, an = 0, am = 0
+    for (const [key, [, , t3, m3]] of Object.entries(shots.grid)) {
+      if (m3 === undefined || !t3) continue
+      const [x, y] = key.split(',').map(Number)
+      if ((x <= 4 || x >= 46) && y <= 9) { cn += t3; cm += m3 } else { an += t3; am += m3 }
+    }
+    if (cn > 0) lines.push(`${head} コーナー3の成功率 ${pct(cm, cn)}（${cn}本中${cm}本）/ それ以外の3P ${pct(am, an)}（${an}本中${am}本）`)
+    const [tn, tm] = range(shots.dist3, 0, 30)
+    lines.push(`${head} 3P 全体 ${pct(tm, tn)}（${tn}本、1本あたり ${tn ? ((3 * tm) / tn).toFixed(2) : '-'}点）`)
   }
   return lines
 }

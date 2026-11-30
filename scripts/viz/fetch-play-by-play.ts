@@ -8,6 +8,9 @@
  * 出力:
  *   data/viz/scoring-clock.json  時計図: 全得点を、入った時刻（15秒ごと）で数える（延長戦は除く）
  *   data/viz/decided-at.json     試合はいつ決まるか: 勝ったチームが最後にリードを奪った時刻（試合ごと）
+ *   data/viz/margins.json        点差の推移: 各試合の1分ごとの点差（ホーム−アウェイ）と勝者。逆転の確率を出す
+ *   data/viz/comeback.json       逆転マップ: margins.json から作る「残り時間 × 点差 → 逆転した割合」の表
+ *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
  *
@@ -18,6 +21,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
+import { DEFICITS, LEFT_MINUTES, MarginsData, comebackTable } from '../../lib/comeback'
 
 const VIZ_DIR = path.join(process.cwd(), 'data', 'viz')
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
@@ -40,9 +44,13 @@ export type Play = {
   period: { number: number }
   clock: { displayValue: string } // "11:42" や "45.3"
   scoringPlay?: boolean
+  shootingPlay?: boolean
   scoreValue?: number
   homeScore?: number
   awayScore?: number
+  text?: string
+  type?: { text?: string }
+  coordinate?: { x?: number; y?: number }
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -145,8 +153,99 @@ const decidedAt: Dataset<DecidedAt> = {
   },
 }
 
+/** 点差の推移（逆転の確率） */
+export type Margins = Base & {
+  // m: 試合開始から0〜48分の各分の終わり時点の点差（ホーム−アウェイ）。w: 勝者（1 = ホーム、-1 = アウェイ）
+  margins: { id: string; m: number[]; w: 1 | -1; ot: boolean }[]
+}
+
+const margins: Dataset<Margins> = {
+  file: 'margins.json',
+  empty: (season) => ({ season, through: '', games: [], margins: [] }),
+  add: (data, id, plays) => {
+    const scored = plays.filter((p) => typeof p.homeScore === 'number' && typeof p.awayScore === 'number')
+    const last = scored[scored.length - 1]
+    if (!last || last.homeScore === last.awayScore) throw new Error('最終スコアが読めません')
+    const m: number[] = Array(49).fill(0)
+    let i = 0
+    let cur = 0
+    for (let minute = 0; minute <= 48; minute++) {
+      // その分の終わり（minute*60 秒）までに起きたプレーの最新の点差
+      while (i < scored.length) {
+        const t = elapsedSeconds(scored[i])
+        if (t === null || t > minute * 60) break
+        cur = scored[i].homeScore! - scored[i].awayScore!
+        i++
+      }
+      m[minute] = cur
+    }
+    data.margins.push({ id, m, w: last.homeScore! > last.awayScore! ? 1 : -1, ot: last.period.number > 4 })
+  },
+  summary: (d) => {
+    const comebacks = d.margins.filter((g) => g.m.some((v, k) => k >= 36 && Math.sign(v) === -g.w && Math.abs(v) >= 10)).length
+    return `第4Qに10点以上の差を逆転: ${comebacks}/${d.margins.length}試合`
+  },
+}
+
+/** シュート（距離・位置ごとの試投と成功） */
+export type Shots = Base & {
+  // 距離（フィート、プレーの文章から）: dist[d] = [試投, 成功]（30フィート以上は30にまとめる）。3P と 2P を分ける
+  dist2: [number, number][]
+  dist3: [number, number][]
+  // コート上の位置（ESPN の座標を1フィート単位に丸めたもの）: "x,y" → [試投, 成功, うち3P試投, うち3P成功]
+  grid: Record<string, [number, number, number, number]>
+  // 座標と距離の読み方を確かめるための見本（最初の数本だけ）
+  samples: { text: string; type: string; x: number | null; y: number | null; made: boolean; pts: number }[]
+  noDistance: number
+}
+
+const shots: Dataset<Shots> = {
+  file: 'shots.json',
+  empty: (season) => ({
+    season, through: '', games: [],
+    dist2: Array.from({ length: 31 }, () => [0, 0] as [number, number]),
+    dist3: Array.from({ length: 31 }, () => [0, 0] as [number, number]),
+    grid: {}, samples: [], noDistance: 0,
+  }),
+  add: (data, _id, plays) => {
+    for (const p of plays) {
+      if (!p.shootingPlay) continue
+      const typeText = p.type?.text ?? ''
+      const text = p.text ?? ''
+      if (/free throw/i.test(typeText) || /free throw/i.test(text)) continue
+      const made = !!p.scoringPlay
+      const three = /three point|3-pt/i.test(text) || /three point/i.test(typeText) || (made && p.scoreValue === 3)
+      const x = typeof p.coordinate?.x === 'number' ? p.coordinate.x : null
+      const y = typeof p.coordinate?.y === 'number' ? p.coordinate.y : null
+      if (data.samples.length < 40) data.samples.push({ text, type: typeText, x, y, made, pts: p.scoreValue ?? 0 })
+      const dm = text.match(/(\d+)-foot/)
+      if (dm) {
+        const d = Math.min(30, parseInt(dm[1], 10))
+        const bucket = three ? data.dist3 : data.dist2
+        bucket[d][0]++
+        if (made) bucket[d][1]++
+      } else {
+        data.noDistance++
+      }
+      // ESPN は座標のないシュートに大きな負の値を入れることがあるので除く（コーナー付近は y が −1 程度になるので残す）
+      if (x !== null && y !== null && x >= -3 && y >= -5 && x <= 53 && y <= 100) {
+        const key = `${Math.round(x)},${Math.round(y)}`
+        const cell = (data.grid[key] ??= [0, 0, 0, 0])
+        cell[0]++
+        if (made) cell[1]++
+        if (three) cell[2]++
+        if (three && made) cell[3]++
+      }
+    }
+  },
+  summary: (d) => {
+    const total = (a: [number, number][]) => a.reduce((s, [n]) => s + n, 0)
+    return `2P ${total(d.dist2)}本 / 3P ${total(d.dist3)}本（距離なし ${d.noDistance}本） / 座標のマス ${Object.keys(d.grid).length}`
+  },
+}
+
 // 図ごとに型は違うが、ここでは共通部分（Base）だけを扱う
-const DATASETS = [scoringClock, decidedAt] as unknown as Dataset<Base>[]
+const DATASETS = [scoringClock, decidedAt, margins, shots] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
@@ -209,6 +308,16 @@ async function main() {
   for (const s of state) {
     fs.writeFileSync(s.file, JSON.stringify(s.data) + '\n', 'utf-8')
     console.log(`  ${s.ds.file}: ${s.data.games.length}試合（〜${s.data.through}） ${s.ds.summary(s.data)}`)
+    const samples = (s.data as Partial<Shots>).samples
+    if (samples) for (const x of samples.slice(0, 12)) console.log(`    見本: ${JSON.stringify(x)}`)
+  }
+  // 逆転マップ用の小さな表（記事ページは試合ごとのデータではなく、この表だけを読む）
+  const m = state.find((s) => s.ds === (margins as unknown as Dataset<Base>))
+  if (m && !suffix) {
+    const d = m.data as unknown as MarginsData
+    const table = { season: d.season, through: d.through, games: d.margins.length, left: LEFT_MINUTES, deficits: DEFICITS, cells: comebackTable(d) }
+    fs.writeFileSync(path.join(VIZ_DIR, 'comeback.json'), JSON.stringify(table) + '\n', 'utf-8')
+    console.log(`  comeback.json: ${table.cells.length}マス`)
   }
   if (todo.length > 0 && failed / todo.length > 0.2) {
     throw new Error(`${failed}/${todo.length} 試合の取得に失敗しました`)
