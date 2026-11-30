@@ -9,6 +9,7 @@
  *   data/viz/scoring-clock.json  時計図: 全得点を、入った時刻（15秒ごと）で数える（延長戦は除く）
  *   data/viz/decided-at.json     試合はいつ決まるか: 勝ったチームが最後にリードを奪った時刻（試合ごと）
  *   data/viz/margins.json        点差の推移: 各試合の1分ごとの点差（ホーム−アウェイ）と勝者。逆転の確率を出す
+ *   data/viz/comeback.json       逆転マップ: margins.json から作る「残り時間 × 点差 → 逆転した割合」の表
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -20,6 +21,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
+import { DEFICITS, LEFT_MINUTES, MarginsData, comebackTable } from '../../lib/comeback'
 
 const VIZ_DIR = path.join(process.cwd(), 'data', 'viz')
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
@@ -190,8 +192,8 @@ export type Shots = Base & {
   // 距離（フィート、プレーの文章から）: dist[d] = [試投, 成功]（30フィート以上は30にまとめる）。3P と 2P を分ける
   dist2: [number, number][]
   dist3: [number, number][]
-  // コート上の位置（ESPN の座標を1フィート単位に丸めたもの）: "x,y" → [試投, 成功, 3Pの試投]
-  grid: Record<string, [number, number, number]>
+  // コート上の位置（ESPN の座標を1フィート単位に丸めたもの）: "x,y" → [試投, 成功, うち3P試投, うち3P成功]
+  grid: Record<string, [number, number, number, number]>
   // 座標と距離の読み方を確かめるための見本（最初の数本だけ）
   samples: { text: string; type: string; x: number | null; y: number | null; made: boolean; pts: number }[]
   noDistance: number
@@ -228,10 +230,11 @@ const shots: Dataset<Shots> = {
       // ESPN は座標のないシュートに大きな負の値を入れることがあるので除く（コーナー付近は y が −1 程度になるので残す）
       if (x !== null && y !== null && x >= -3 && y >= -5 && x <= 53 && y <= 100) {
         const key = `${Math.round(x)},${Math.round(y)}`
-        const cell = (data.grid[key] ??= [0, 0, 0])
+        const cell = (data.grid[key] ??= [0, 0, 0, 0])
         cell[0]++
         if (made) cell[1]++
         if (three) cell[2]++
+        if (three && made) cell[3]++
       }
     }
   },
@@ -307,6 +310,14 @@ async function main() {
     console.log(`  ${s.ds.file}: ${s.data.games.length}試合（〜${s.data.through}） ${s.ds.summary(s.data)}`)
     const samples = (s.data as Partial<Shots>).samples
     if (samples) for (const x of samples.slice(0, 12)) console.log(`    見本: ${JSON.stringify(x)}`)
+  }
+  // 逆転マップ用の小さな表（記事ページは試合ごとのデータではなく、この表だけを読む）
+  const m = state.find((s) => s.ds === (margins as unknown as Dataset<Base>))
+  if (m && !suffix) {
+    const d = m.data as unknown as MarginsData
+    const table = { season: d.season, through: d.through, games: d.margins.length, left: LEFT_MINUTES, deficits: DEFICITS, cells: comebackTable(d) }
+    fs.writeFileSync(path.join(VIZ_DIR, 'comeback.json'), JSON.stringify(table) + '\n', 'utf-8')
+    console.log(`  comeback.json: ${table.cells.length}マス`)
   }
   if (todo.length > 0 && failed / todo.length > 0.2) {
     throw new Error(`${failed}/${todo.length} 試合の取得に失敗しました`)
