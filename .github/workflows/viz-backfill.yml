@@ -31,6 +31,8 @@ jobs:
       - run: npm ci
 
       - name: 昨季のプレーオフ
+        # ESPN に試合経過がない試合（404）は毎回失敗するので、残りの集計を止めない
+        continue-on-error: true
         run: npx tsx scripts/viz/fetch-play-by-play.ts
         env:
           PBP_FROM: '2026-04-10'
@@ -39,6 +41,8 @@ jobs:
           PBP_SUFFIX: 2025-26-playoffs
 
       - name: 昨季のレギュラーシーズン
+        # ESPN に試合経過がない試合（404）は毎回失敗するので、残りの集計を止めない
+        continue-on-error: true
         run: npx tsx scripts/viz/fetch-play-by-play.ts
         env:
           PBP_FROM: '2025-10-15'
