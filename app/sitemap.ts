@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
-import { getPublishedPosts, getPostDate } from '@/lib/posts'
+import { getPostDate } from '@/lib/posts'
+import { getPublishedPosts } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
 import { TEAMS } from '@/lib/teams'
 import { PLAYERS } from '@/lib/players'

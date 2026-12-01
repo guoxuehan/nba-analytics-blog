@@ -1,20 +1,11 @@
-export const revalidate = 60
+export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
 
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import {
-  getPostBySlug,
-  getRelatedPosts,
-  getRecentPosts,
-  getPublishedPosts,
-  calculateReadingTime,
-  getCategoryAccent,
-  getCategoryLabel,
-  formatDate,
-  getPostDate,
-} from '@/lib/posts'
+import { calculateReadingTime, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
+import { getPostBySlug, getRelatedPosts, getRecentPosts, getPublishedPosts } from '@/lib/post-queries'
 import { ArticleContent } from '@/app/components/ArticleContent'
 import { ArticleSidebar } from '@/app/components/ArticleSidebar'
 import { ArticleCardLarge } from '@/app/components/ArticleCardLarge'
@@ -28,8 +19,9 @@ import { hasShop } from '@/lib/affiliates'
 
 // ─── 静的パス生成 ─────────────────────────────────────────────
 
+// ビルドのたびに全記事を作るとデータベースの読み出しが増えるので、直近20本だけ。残りは初めて開かれたときに作る
 export async function generateStaticParams() {
-  const posts = await getPublishedPosts(100)
+  const posts = await getPublishedPosts(20)
   return posts.map((p) => ({ slug: p.slug }))
 }
 

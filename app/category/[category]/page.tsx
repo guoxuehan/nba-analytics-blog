@@ -1,8 +1,8 @@
-export const revalidate = 60
+export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
 
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { getPostsByCategory } from '@/lib/posts'
+import { getPostsByCategory } from '@/lib/post-queries'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
 
 // ─── カテゴリ定義 ─────────────────────────────────────────────

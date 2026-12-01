@@ -1,0 +1,92 @@
+import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
+import { getSupabase } from '@/lib/supabase'
+import type { Post, PostDetail } from '@/lib/posts'
+
+/**
+ * 記事の読み出し（サーバー専用）
+ *
+ * データベース（Supabase）の読み出しを減らすため、一覧はすべて「公開記事の一覧（本文なし）」を1回だけ取って
+ * 10分間使い回し、カテゴリ・タグ・関連記事などはその一覧から絞り込む。
+ * （ページごと・ビルドごとに何十回も一覧を取っていて、Supabase の Disk IO の上限を使い切りかけたため）
+ */
+const LIST_SECONDS = 600
+const LIST_LIMIT = 1000
+
+export type TaggedPost = Post & { tags: string[] | null }
+
+const fetchList = unstable_cache(
+  async (): Promise<TaggedPost[]> => {
+    const { data, error } = await getSupabase()
+      .from('articles')
+      .select('id, title, excerpt, category, published_at, created_at, thumbnail_url, slug, published, tags')
+      .eq('published', true)
+      .order('published_at', { ascending: false })
+      .limit(LIST_LIMIT)
+    if (error) throw new Error(error.message)
+    return (data ?? []) as TaggedPost[]
+  },
+  ['published-posts-v1'],
+  { revalidate: LIST_SECONDS, tags: ['posts'] },
+)
+
+/** 公開中の記事（予約公開でまだ時刻が来ていないものは除く）。新しい順。本文は含まない */
+export const getPublishedList = cache(async (): Promise<TaggedPost[]> => {
+  try {
+    const now = new Date().toISOString()
+    return (await fetchList()).filter((p) => p.published_at && p.published_at <= now)
+  } catch {
+    return []
+  }
+})
+
+const strip = ({ tags: _tags, ...p }: TaggedPost): Post => p
+
+export async function getPublishedPosts(limit = 20): Promise<Post[]> {
+  return (await getPublishedList()).slice(0, limit).map(strip)
+}
+
+export async function getRelatedPosts(category: string, currentSlug: string, limit = 3): Promise<Post[]> {
+  return (await getPublishedList()).filter((p) => p.category === category && p.slug !== currentSlug).slice(0, limit).map(strip)
+}
+
+export async function getPostsByCategory(category: string, limit = 20): Promise<Post[]> {
+  return (await getPublishedList()).filter((p) => p.category === category).slice(0, limit).map(strip)
+}
+
+export async function getPostsByTag(tag: string, limit = 20): Promise<Post[]> {
+  return (await getPublishedList()).filter((p) => (p.tags ?? []).includes(tag)).slice(0, limit).map(strip)
+}
+
+export async function getRecentPosts(excludeSlug: string, limit = 5): Promise<Post[]> {
+  return (await getPublishedList()).filter((p) => p.slug !== excludeSlug).slice(0, limit).map(strip)
+}
+
+/** 選手ページ・チームページの絞り込み用（タグつき） */
+export async function getRecentTaggedPosts(limit = 500): Promise<TaggedPost[]> {
+  return (await getPublishedList()).slice(0, limit)
+}
+
+const fetchPost = unstable_cache(
+  async (slug: string): Promise<PostDetail | null> => {
+    const { data, error } = await getSupabase()
+      .from('articles')
+      .select('id, title, excerpt, category, published_at, created_at, updated_at, thumbnail_url, slug, published, content, tags')
+      .eq('slug', slug)
+      .eq('published', true)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    return (data as PostDetail | null) ?? null
+  },
+  ['post-by-slug-v1'],
+  { revalidate: LIST_SECONDS, tags: ['posts'] },
+)
+
+/** 記事1本（本文つき）。メタデータと本文の描画で2回呼ばれても、読み出しは1回 */
+export const getPostBySlug = cache(async (slug: string): Promise<PostDetail | null> => {
+  try {
+    return await fetchPost(slug)
+  } catch {
+    return null
+  }
+})
