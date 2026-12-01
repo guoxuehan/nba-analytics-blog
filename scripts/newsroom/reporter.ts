@@ -267,6 +267,30 @@ function buildDataSheet(data: NBALatestData, standings: StandingsData | null): s
   return lines
 }
 
+/**
+ * ファンの議論メモ（content/fan-questions.json、週1回 fan-questions.ts が作る）。直近10日以内のものだけ使う。
+ * 問いの候補として渡すだけで、答えは取材データの行だけで出す（掲示板の主張や数字は使わない）
+ */
+function fanQuestionLines(): string[] {
+  const file = path.resolve('content', 'fan-questions.json')
+  if (!fs.existsSync(file)) return ['（なし）']
+  try {
+    const { collected, questions } = JSON.parse(fs.readFileSync(file, 'utf-8')) as {
+      collected: string
+      questions: { question: string; where: string; source_url: string; why_split: string; how_to_answer: string; answerable_now: boolean }[]
+    }
+    if ((Date.now() - new Date(collected).getTime()) / 86_400_000 > 10) return ['（なし）']
+    const usable = questions.filter((q) => q.answerable_now)
+    if (usable.length === 0) return ['（なし）']
+    return [
+      `（${collected} に集めた。問いだけを使い、答えは上の取材データの行だけで出すこと。掲示板の主張・数字・文面は使わない。使った場合は「なぜ今日か」に、どこで議論されていたかとURLを書く）`,
+      ...usable.map((q) => `- ${q.question}（${q.where} ${q.source_url}）\n  意見が割れる理由: ${q.why_split}\n  答え方の案: ${q.how_to_answer}`),
+    ]
+  } catch {
+    return ['（なし）']
+  }
+}
+
 function issueBody(p: Pitch, sheet: Set<string>): string {
   const facts = p.facts.map((f) => f.trim()).filter((f) => sheet.has(f))
   return [
@@ -358,6 +382,9 @@ export async function run(): Promise<number[]> {
     '',
     '## 読者の需要（定番企画のヒント）',
     ...(demand.length > 0 ? demand : ['（データなし）']),
+    '',
+    '## ファンの意見が割れている問い（今週の議論メモ。企画の「問い」の候補）',
+    ...fanQuestionLines(),
     '',
     '## 進行中の企画（重複させない）',
     ...[...openPitches, ...openApproved].map((i) => `- #${i.number} ${i.title}`),

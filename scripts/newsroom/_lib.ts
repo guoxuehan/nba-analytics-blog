@@ -149,7 +149,15 @@ function getClient(): Anthropic {
 }
 
 type Effort = 'low' | 'medium' | 'high'
-type CallOpts = { model: string; system: string; user: string; effort?: Effort; maxTokens?: number }
+type CallOpts = {
+  model: string
+  system: string
+  user: string
+  effort?: Effort
+  maxTokens?: number
+  /** Web 検索（と検索で見つけたページの読み込み）を使わせる。ファンの議論を探すときなど、外の情報が要るときだけ */
+  webTools?: boolean
+}
 
 type CliResult = {
   is_error: boolean
@@ -160,7 +168,7 @@ type CliResult = {
   usage?: Anthropic.Usage
 }
 
-/** Claude Code をツールなし・空のフォルダで動かす（リポジトリの CLAUDE.md や設定を読ませない） */
+/** Claude Code を空のフォルダで動かす（リポジトリの CLAUDE.md や設定を読ませない）。ツールは使わせない（webTools のときだけ Web 検索） */
 function runCli(opts: CallOpts, schema?: Record<string, unknown>): CliResult {
   const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'claude-'))
   try {
@@ -171,11 +179,11 @@ function runCli(opts: CallOpts, schema?: Record<string, unknown>): CliResult {
       '--model', opts.model,
       '--effort', opts.effort ?? 'medium',
       '--system-prompt-file', systemFile,
-      '--tools', '',
+      ...(opts.webTools ? ['--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch'] : ['--tools', '']),
       '--setting-sources', '',
       '--strict-mcp-config',
       '--no-session-persistence',
-      '--max-turns', '5',
+      '--max-turns', opts.webTools ? '40' : '5',
       '--output-format', 'json',
       ...(schema ? ['--json-schema', JSON.stringify(schema)] : []),
     ]
@@ -213,6 +221,7 @@ async function runApi(opts: CallOpts, schema?: Record<string, unknown>): Promise
       ...(schema ? { format: { type: 'json_schema' as const, schema } } : {}),
     },
     messages: [{ role: 'user', content: opts.user }],
+    ...(opts.webTools ? { tools: [{ type: 'web_search_20260209' as const, name: 'web_search' as const, max_uses: 15 }] } : {}),
   })
   const final = await stream.finalMessage()
   recordUsage(opts.model, final.usage)

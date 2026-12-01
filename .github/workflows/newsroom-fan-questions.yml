@@ -1,0 +1,63 @@
+name: "記者: ファンの議論メモ（週1回）"
+
+# Reddit（r/nba）・日本の掲示板のまとめ・Yahoo!知恵袋などで、ファンの意見が割れている「問い」を Web 検索で拾い、
+# content/fan-questions.json に保存する（scripts/newsroom/fan-questions.ts）。記者が企画の問いの候補として使う。
+on:
+  schedule:
+    - cron: '23 3 * * 0' # 毎週日曜 日本時間 12:23（その日の朝会より前）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '保存せずに表示だけする'
+        type: boolean
+        default: false
+
+concurrency:
+  group: newsroom-fan-questions
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  fan-questions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # 進行中の企画を読むため
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Claude Code をインストール（サブスクで動かすため）
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: 🗣 ファンの議論メモ
+        run: npx tsx scripts/newsroom/fan-questions.ts
+
+      - name: 保存してコミット
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ -n "$(git status --porcelain content/fan-questions.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add content/fan-questions.json
+            git commit -m "記者: ファンの議論メモを更新"
+            git pull --rebase origin master
+            git push origin HEAD:master
+          else
+            echo "変更なし"
+          fi
