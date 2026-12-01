@@ -8,6 +8,13 @@ if [[ "$VERCEL_GIT_COMMIT_REF" == article/* || "$VERCEL_GIT_COMMIT_REF" == seo/*
   exit 0
 fi
 
+# 編集部の作業ブランチ（claude/*・import/*）のプレビューもビルドしない。
+# ビルドのたびに記事ページを作るためにデータベースを読み、Supabase の Disk IO の上限を使い切りかけたため
+if [[ "$VERCEL_GIT_COMMIT_REF" == claude/* || "$VERCEL_GIT_COMMIT_REF" == import/* ]]; then
+  echo "作業ブランチのためビルドしません（master に入ってからビルドします）"
+  exit 0
+fi
+
 # 直前のコミットとの差分が、サイトの表示に使わないファイルだけならビルドしない
 #   content/  記事の原稿・取材メモ（表示は Supabase から）
 #   scripts/ .github/ .claude/ docs/  編集部の自動化と文書

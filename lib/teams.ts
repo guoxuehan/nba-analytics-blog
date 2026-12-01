@@ -1,4 +1,4 @@
-import { getSupabase } from '@/lib/supabase'
+import { getRecentTaggedPosts as getCachedTaggedPosts } from '@/lib/post-queries'
 import type { Post } from '@/lib/posts'
 
 // ─── NBA 30チーム ─────────────────────────────────────────────
@@ -153,17 +153,6 @@ export function mentionsTeam(team: Team, post: { title: string; tags?: string[] 
  * 直近の公開記事から、チームに関する記事を新しい順に返す
  */
 export async function getTeamPosts(team: Team, limit = 20): Promise<Post[]> {
-  try {
-    const { data, error } = await getSupabase()
-      .from('articles')
-      .select('id, title, excerpt, category, published_at, created_at, thumbnail_url, slug, published, tags')
-      .eq('published', true)
-      .lte('published_at', new Date().toISOString())
-      .order('published_at', { ascending: false })
-      .limit(500)
-    if (error || !data) return []
-    return (data as (Post & { tags: string[] | null })[]).filter((p) => mentionsTeam(team, p)).slice(0, limit)
-  } catch {
-    return []
-  }
+  // 公開記事の一覧はキャッシュを使い回す（チームページごとにデータベースを読まない）
+  return (await getCachedTaggedPosts(500)).filter((p) => mentionsTeam(team, p)).slice(0, limit)
 }

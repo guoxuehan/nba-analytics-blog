@@ -1,4 +1,5 @@
-import { getPublishedPosts, getPostDate, getCategoryLabel } from '@/lib/posts'
+import { getPostDate, getCategoryLabel } from '@/lib/posts'
+import { getPublishedPosts } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
 
 // 1時間ごとに作り直す（公開時刻をずらして予約した記事も、時刻を過ぎれば載る）

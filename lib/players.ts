@@ -1,4 +1,4 @@
-import { getSupabase } from '@/lib/supabase'
+import { getRecentTaggedPosts as getCachedTaggedPosts } from '@/lib/post-queries'
 import type { Post } from '@/lib/posts'
 import { TEAMS, mentionsTeam, type Team } from '@/lib/teams'
 
@@ -86,21 +86,9 @@ export function mentionsPlayer(player: Player, post: { title: string; tags?: str
 
 type TaggedPost = Post & { tags: string[] | null }
 
-/** 直近の公開記事（タグつき）。選手ページ・チームページの絞り込み用 */
-export async function getRecentTaggedPosts(limit = 500): Promise<TaggedPost[]> {
-  try {
-    const { data, error } = await getSupabase()
-      .from('articles')
-      .select('id, title, excerpt, category, published_at, created_at, thumbnail_url, slug, published, tags')
-      .eq('published', true)
-      .lte('published_at', new Date().toISOString())
-      .order('published_at', { ascending: false })
-      .limit(limit)
-    if (error || !data) return []
-    return data as TaggedPost[]
-  } catch {
-    return []
-  }
+/** 直近の公開記事（タグつき）。選手ページ・チームページの絞り込み用（キャッシュを使い回す） */
+async function getRecentTaggedPosts(limit = 500): Promise<TaggedPost[]> {
+  return getCachedTaggedPosts(limit)
 }
 
 /** 選手の記事と、その記事によく出てくるチーム（出現回数の多い順に最大3つ） */

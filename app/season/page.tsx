@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { unstable_cache } from 'next/cache'
 import { getSupabase } from '@/lib/supabase'
 import { VizBlock } from '@/app/components/VizBlock'
 import comeback from '@/data/viz/comeback.json'
@@ -62,7 +63,8 @@ const SECTIONS = [
 
 type ArticleRef = { slug: string; title: string; published_at: string | null }
 
-async function articlesByViz(): Promise<Record<string, ArticleRef[]>> {
+// 本文の検索はデータベースに重いので、結果を6時間使い回す
+const articlesByViz = unstable_cache(async (): Promise<Record<string, ArticleRef[]>> => {
   const out: Record<string, ArticleRef[]> = {}
   try {
     const { data } = await getSupabase()
@@ -83,7 +85,7 @@ async function articlesByViz(): Promise<Record<string, ArticleRef[]>> {
     /* 記事が取れなくても図は出す */
   }
   return out
-}
+}, ['articles-by-viz-v1'], { revalidate: 21600 })
 
 export default async function SeasonPage() {
   const related = await articlesByViz()

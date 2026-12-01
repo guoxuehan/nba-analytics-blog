@@ -1,7 +1,7 @@
-export const revalidate = 60
+export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
 
 import { Suspense } from 'react'
-import { getPublishedPosts } from '@/lib/posts'
+import { getPublishedPosts } from '@/lib/post-queries'
 import { HeroArticle } from '@/app/components/HeroArticle'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
 import { CategorySection } from '@/app/components/CategorySection'
