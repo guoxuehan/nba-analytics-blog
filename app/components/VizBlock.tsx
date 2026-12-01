@@ -4,6 +4,13 @@ import decidedAt from '@/data/viz/decided-at.json'
 import scoringClock from '@/data/viz/scoring-clock.json'
 import comeback from '@/data/viz/comeback.json'
 import possessions from '@/data/viz/possessions.json'
+import late3Now from '@/data/viz/late-down3.json'
+import late3_2526 from '@/data/viz/late-down3-2025-26-regular.json'
+import late3_2526po from '@/data/viz/late-down3-2025-26-playoffs.json'
+import late3_2425 from '@/data/viz/late-down3-2024-25-regular.json'
+import late3_2324 from '@/data/viz/late-down3-2023-24-regular.json'
+import { LateDown3 } from './LateDown3'
+import type { Late3File } from '@/lib/late3'
 import { PossessionData, PossessionOutcomes } from './PossessionOutcomes'
 import { ComebackData, ComebackMap, lateDeficit } from './ComebackMap'
 import { DecidedAt, DecidedAtData, earlyShare } from './DecidedAt'
@@ -51,6 +58,16 @@ export function VizBlock({ name }: { name: string }) {
         data={data}
         title="攻撃の約半分は、0点で終わる"
         subtitle="今季の全ポゼッション（1回の攻撃）が、どう終わったか。得点した終わり方は、1回あたりの平均得点も示した"
+      />
+    )
+  }
+  if (name === 'late-down3') {
+    const files = [late3Now, late3_2526, late3_2526po, late3_2425, late3_2324] as Late3File[]
+    return (
+      <LateDown3
+        files={files}
+        title="3点差で残り35秒、正解は時間で変わる"
+        subtitle="残り25秒より前なら早い2点、それより後は3点。守る側のファウルは残り8秒から"
       />
     )
   }
