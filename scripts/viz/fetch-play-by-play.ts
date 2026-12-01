@@ -12,6 +12,7 @@
  *   data/viz/comeback.json       逆転マップ: margins.json から作る「残り時間 × 点差 → 逆転した割合」の表
  *   data/viz/possessions.json    ポゼッションの行方: 1回の攻撃がどう終わったか（2P・3P・FT・シュート失敗・ターンオーバー）
  *   data/viz/late-down3.json     終盤の3点差: 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面（2点か3点か・ファウルか）
+ *   data/viz/team-threes.json    チームの3P: 試合ごとのホーム・アウェイの3P試投数・成功数と勝者
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -388,8 +389,8 @@ export type Late3 = Base & { situations: Late3Situation[] }
 
 const LATE3_SECONDS = 35
 
-export function findLate3(gameId: string, plays: Play[]): Late3Situation[] {
-  // チームの ID とホーム・アウェイの対応を、得点したプレーから割り出す
+/** チームの ID とホーム・アウェイの対応を、得点したプレー（ホーム・アウェイどちらの点が増えたか）から割り出す */
+export function teamSides(plays: Play[]): { homeId: string; awayId: string } {
   let homeId = ''
   let awayId = ''
   let prevHome = 0
@@ -406,6 +407,11 @@ export function findLate3(gameId: string, plays: Play[]): Late3Situation[] {
     prevAway = a
     if (homeId && awayId) break
   }
+  return { homeId, awayId }
+}
+
+export function findLate3(gameId: string, plays: Play[]): Late3Situation[] {
+  const { homeId, awayId } = teamSides(plays)
   if (!homeId || !awayId || homeId === awayId) return []
   const last = plays[plays.length - 1]
   const finalHome = last?.homeScore ?? 0
@@ -517,7 +523,45 @@ const late3: Dataset<Late3> = {
   },
 }
 
-const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3] as unknown as Dataset<Base>[]
+/**
+ * チームの3P（試合ごと）: ホーム・アウェイそれぞれの3P試投数と成功数、勝者。
+ * 「3Pを相手より多く打てば勝てるのか」を、試投数の差 × 成功率の差で答えるため。
+ * games と同じ順に [ホーム3PA, ホーム3PM, アウェイ3PA, アウェイ3PM, ホームが勝ったら1] を持つ
+ */
+export type TeamThrees = Base & { rows: number[][] }
+const teamThrees: Dataset<TeamThrees> = {
+  file: 'team-threes.json',
+  empty: (season) => ({ season, through: '', games: [], rows: [] }),
+  add: (data, _id, plays) => {
+    const { homeId, awayId } = teamSides(plays)
+    if (!homeId || !awayId || homeId === awayId) throw new Error('ホーム・アウェイが分かりません')
+    const t = { [homeId]: [0, 0], [awayId]: [0, 0] } as Record<string, number[]>
+    for (const p of plays) {
+      const typeText = p.type?.text ?? ''
+      const text = p.text ?? ''
+      if (!p.shootingPlay || /free throw/i.test(typeText) || /free throw/i.test(text)) continue
+      const team = p.team?.id ?? ''
+      if (!t[team]) continue
+      const dm = text.match(/(\d+)-foot/)
+      const three = isThree(!!p.scoringPlay, p.scoreValue, text, typeText, dm ? parseInt(dm[1], 10) : null, p.coordinate?.x ?? null, p.coordinate?.y ?? null)
+      if (!three) continue
+      t[team][0]++
+      if (p.scoringPlay) t[team][1]++
+    }
+    const last = plays[plays.length - 1]
+    const homeWin = (last?.homeScore ?? 0) > (last?.awayScore ?? 0) ? 1 : 0
+    data.rows.push([t[homeId][0], t[homeId][1], t[awayId][0], t[awayId][1], homeWin])
+  },
+  summary: (d) => {
+    const n = d.rows.length
+    const more = d.rows.filter((r) => r[0] !== r[2])
+    const moreWins = more.filter((r) => (r[0] > r[2]) === (r[4] === 1)).length
+    const pa = d.rows.reduce((s, r) => s + r[0] + r[2], 0)
+    return `${n}試合・1チーム平均 ${(pa / Math.max(1, n) / 2).toFixed(1)}本 / 3Pを多く打ったチームの勝率 ${((100 * moreWins) / Math.max(1, more.length)).toFixed(1)}%（${more.length}試合）`
+  },
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
