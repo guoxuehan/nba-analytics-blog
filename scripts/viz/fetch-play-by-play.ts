@@ -11,6 +11,7 @@
  *   data/viz/margins.json        点差の推移: 各試合の1分ごとの点差（ホーム−アウェイ）と勝者。逆転の確率を出す
  *   data/viz/comeback.json       逆転マップ: margins.json から作る「残り時間 × 点差 → 逆転した割合」の表
  *   data/viz/possessions.json    ポゼッションの行方: 1回の攻撃がどう終わったか（2P・3P・FT・シュート失敗・ターンオーバー）
+ *   data/viz/late-down3.json     終盤の3点差: 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面（2点か3点か・ファウルか）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -374,7 +375,149 @@ const possessions: Dataset<Possessions> = {
   },
 }
 
-const DATASETS = [scoringClock, decidedAt, margins, shots, possessions] as unknown as Dataset<Base>[]
+/**
+ * 終盤の3点差: 第4Q・延長の残り35秒以内に、3点差を追うチームがボールを得た場面（攻撃の始まり）を1つずつ記録する。
+ * 「早く2点を取るか、3点を狙うか」（追う側）と「わざとファウルするか」（守る側）の答えを出すため。
+ * - 攻撃の始まり: 相手のFG成功（アンドワンのFTのあと）・相手の最後のFT成功・ディフェンスリバウンド・相手のターンオーバー
+ * - first: その攻撃で最初に起きたこと（'3' 3Pを打った / '2' 2Pを打った / 'foul' シュートの前に守る側がファウル / 'tov' ターンオーバー / 'none' 何も起きずに時間切れ）
+ * - ok: 追っていた側が、そのピリオドで負けなかった（同点で延長に持ち込んだか、逆転で勝った）
+ * - win: 追っていた側が、最終的に試合に勝った
+ */
+export type Late3Situation = { id: string; p: number; sec: number; first: '3' | '2' | 'foul' | 'tov' | 'none'; ok: boolean; win: boolean }
+export type Late3 = Base & { situations: Late3Situation[] }
+
+const LATE3_SECONDS = 35
+
+export function findLate3(gameId: string, plays: Play[]): Late3Situation[] {
+  // チームの ID とホーム・アウェイの対応を、得点したプレーから割り出す
+  let homeId = ''
+  let awayId = ''
+  let prevHome = 0
+  let prevAway = 0
+  for (const p of plays) {
+    const h = p.homeScore ?? prevHome
+    const a = p.awayScore ?? prevAway
+    const id = p.team?.id
+    if (id && p.scoringPlay) {
+      if (h > prevHome && !homeId) homeId = id
+      if (a > prevAway && !awayId) awayId = id
+    }
+    prevHome = h
+    prevAway = a
+    if (homeId && awayId) break
+  }
+  if (!homeId || !awayId || homeId === awayId) return []
+  const last = plays[plays.length - 1]
+  const finalHome = last?.homeScore ?? 0
+  const finalAway = last?.awayScore ?? 0
+  const winner = finalHome > finalAway ? homeId : awayId
+  const lastPeriod = last?.period.number ?? 4
+  const other = (t: string) => (t === homeId ? awayId : homeId)
+
+  const out: Late3Situation[] = []
+  let home = 0
+  let away = 0
+  type Open = Late3Situation & { team: string; sf?: boolean }
+  // open: いま記録中の場面（追う側がボールを持った攻撃）
+  // pending: FGを決めたチームとそのプレー（アンドワンのFTが続くかを見てから、相手ボールの始まりにする）
+  const st: { open: Open | null; pending: { team: string; play: Play } | null } = { open: null, pending: null }
+  const finish = () => {
+    if (st.open) {
+      const { team: _t, sf: _s, ...x } = st.open
+      out.push(x)
+    }
+    st.open = null
+  }
+
+  const startPossession = (team: string, at: Play) => {
+    finish()
+    const left = clockSeconds(at.clock.displayValue)
+    if (left === null || at.period.number < 4 || left > LATE3_SECONDS) return
+    const diff = team === homeId ? home - away : away - home
+    if (diff !== -3) return
+    // そのピリオドで負けなかったか: 試合がこのピリオドより先に続いた（同点）か、追う側が勝った
+    const ok = lastPeriod > at.period.number || winner === team
+    st.open = { id: gameId, p: at.period.number, sec: Math.round(left), first: 'none', ok, win: winner === team, team }
+  }
+
+  for (const p of plays) {
+    const t = p.type?.text ?? ''
+    const text = p.text ?? ''
+    const team = p.team?.id ?? ''
+    const ft = /free throw/i.test(t) || /free throw/i.test(text)
+    const tech = ft && /technical/i.test(`${t} ${text}`)
+    const fga = !!p.shootingPlay && !ft
+
+    // FGが入ったあと: 同じチームのFT（アンドワン）なら待つ。シュート・リバウンド・ターンオーバー・ピリオド終了が来たら、
+    // FGが入った時点を相手ボールの始まりにする（ファウルや交代・タイムアウトでは決めない）
+    if (st.pending && !tech) {
+      if (ft && team === st.pending.team) {
+        st.pending = null // アンドワン: 最後のFTかリバウンドで決まる
+      } else if (fga || ft || /rebound|turnover|end (of )?period|end of game|jump ball/i.test(t)) {
+        const { team: scorer, play } = st.pending
+        st.pending = null
+        startPossession(other(scorer), play)
+      }
+    }
+
+    // 記録中の場面で、最初に起きたこと
+    const o = st.open
+    if (o && o.first === 'none' && !tech) {
+      if (fga && team === o.team) {
+        o.first = isThree(!!p.scoringPlay, p.scoreValue, text, t, null, p.coordinate?.x ?? null, p.coordinate?.y ?? null) ? '3' : '2'
+      } else if (/shooting foul/i.test(t) && team === other(o.team)) {
+        o.sf = true // シュート中のファウル: 続くFTの本数で 2P か 3P かを決める
+      } else if (o.sf && ft && team === o.team) {
+        o.first = /of 3/.test(`${t} ${text}`) ? '3' : '2'
+      } else if (!o.sf && /foul/i.test(t) && !/offensive|technical/i.test(t) && team === other(o.team)) {
+        o.first = 'foul'
+      } else if (/turnover/i.test(t) && team === o.team) {
+        o.first = 'tov'
+      }
+    }
+
+    if (p.homeScore !== undefined) home = p.homeScore
+    if (p.awayScore !== undefined) away = p.awayScore
+    if (tech) continue
+
+    if (/end (of )?period|end of game/i.test(t)) {
+      finish()
+      continue
+    }
+    if (fga && p.scoringPlay) {
+      st.pending = { team, play: p }
+    } else if (ft && p.scoringPlay) {
+      const m = `${t} ${text}`.match(/(\d) of (\d)/)
+      if (!m || m[1] === m[2]) startPossession(other(team), p)
+    } else if (/defensive rebound/i.test(t) && team) {
+      startPossession(team, p)
+    } else if (/turnover/i.test(t) && team) {
+      startPossession(other(team), p)
+    }
+  }
+  finish()
+  return out
+}
+
+const late3: Dataset<Late3> = {
+  file: 'late-down3.json',
+  empty: (season) => ({ season, through: '', games: [], situations: [] }),
+  add: (data, id, plays) => {
+    data.situations.push(...findLate3(id, plays))
+  },
+  summary: (d) => {
+    const s = d.situations
+    const by = (f: string) => s.filter((x) => x.first === f)
+    const rate = (xs: Late3Situation[]) => (xs.length ? `${((100 * xs.filter((x) => x.ok).length) / xs.length).toFixed(1)}%` : '-')
+    return (
+      `場面 ${s.length}（そのピリオドで負けなかった割合 ${rate(s)}）: ` +
+      ['3', '2', 'foul', 'tov', 'none'].map((f) => `${f} ${by(f).length}件 ${rate(by(f))}`).join(' / ') +
+      `\n    見本: ${JSON.stringify(s.slice(0, 8))}`
+    )
+  },
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
