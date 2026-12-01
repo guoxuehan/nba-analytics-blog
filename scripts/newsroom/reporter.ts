@@ -33,6 +33,7 @@ import {
 import { fetchAnalytics } from './analytics'
 
 import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
+import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -169,6 +170,19 @@ function buildDiscoverySheet(): string[] {
       const r = comebackAtLeast(margins, left, deficit)
       lines.push(`${head} 第4Q残り${left}分に${deficit}点差以上を追った${r.n}試合のうち、逆転勝ち ${r.won}試合（${pct(r.won, r.n)}）`)
     }
+  }
+
+  // 終盤の3点差（今季と過去のシーズンをまとめて数える。1シーズンでは件数が少ないため）
+  const late3Files = ['late-down3.json', 'late-down3-2025-26-regular.json', 'late-down3-2025-26-playoffs.json', 'late-down3-2024-25-regular.json', 'late-down3-2023-24-regular.json']
+    .map((f) => read<Late3File>(f))
+    .filter((f): f is Late3File => !!f && f.games.length > 0)
+  if (late3Files.length > 0) {
+    const s = late3Summary(late3Files)
+    const head = `[発見 終盤3点差 ${s.seasons[0]}〜${s.seasons[s.seasons.length - 1]} ${s.games}試合・${s.n}回]`
+    const r = (x: Rate) => `${late3Pct(x)}%（${x.n}回中${x.ok}回）`
+    lines.push(`${head} 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面。「負けなかった」＝そのピリオドで同点にして延長に持ち込んだか、逆転勝ち`)
+    for (const b of s.attack) lines.push(`${head} ${b.label}に追う側が最初に3Pを打った: 負けなかった ${r(b.three)} / 最初に2Pを打った: ${r(b.two)}`)
+    for (const b of s.defense) lines.push(`${head} ${b.label}に守る側がシュートの前にファウルした: 追う側が負けなかった ${r(b.foul)} / ファウルしなかった: ${r(b.noFoul)}`)
   }
 
   // ポゼッション（1回の攻撃）の行方
