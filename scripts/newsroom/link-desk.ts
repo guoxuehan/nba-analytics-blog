@@ -81,10 +81,15 @@ function insertLink(body: string, anchor: string, slug: string): string | null {
 /**
  * 本文に関連記事へのリンクを入れる。入れたリンクの一覧と新しい本文を返す
  */
-export async function addLinks(article: ArticleFile): Promise<{ body: string; added: { anchor: string; slug: string; title: string }[] }> {
+export async function addLinks(
+  article: ArticleFile,
+  opts: { only?: string[]; max?: number } = {},
+): Promise<{ body: string; added: { anchor: string; slug: string; title: string }[] }> {
   const already = new Set([...article.body.matchAll(/\]\(\/articles\/([a-z0-9-]+)\)/g)].map((m) => m[1]))
-  const candidates = shortlist(article, loadCandidates(article.meta.slug)).filter((c) => !already.has(c.slug))
-  const room = MAX_LINKS - already.size
+  // only: リンク先をこの記事に限る（どこからもリンクされていない記事へ、関連する記事からリンクを入れるとき）
+  const pool = loadCandidates(article.meta.slug)
+  const candidates = (opts.only ? pool.filter((c) => opts.only!.includes(c.slug)) : shortlist(article, pool)).filter((c) => !already.has(c.slug))
+  const room = (opts.max ?? MAX_LINKS) - already.size
   if (candidates.length === 0 || room <= 0) return { body: article.body, added: [] }
 
   const { links } = await callJson<{ links: { anchor: string; slug: string; reason: string }[] }>({

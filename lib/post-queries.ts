@@ -52,8 +52,19 @@ export async function getPublishedPosts(limit = 20): Promise<Post[]> {
   return (await getPublishedList()).slice(0, limit).map(strip)
 }
 
-export async function getRelatedPosts(category: string, currentSlug: string, limit = 3): Promise<Post[]> {
-  return (await getPublishedList()).filter((p) => p.category === category && p.slug !== currentSlug).slice(0, limit).map(strip)
+/**
+ * 関連記事: 共通のタグが多い順（1タグ3点）＋同じカテゴリ（1点）。同点なら新しい順。
+ * 「同じカテゴリの新しい順」だけだと、古い記事にどこからもリンクが届かなくなるため（SEOプロダクト担当の点検）
+ */
+export async function getRelatedPosts(category: string, currentSlug: string, limit = 3, tags: string[] = []): Promise<Post[]> {
+  const mine = new Set(tags)
+  return (await getPublishedList())
+    .filter((p) => p.slug !== currentSlug)
+    .map((p, i) => ({ p, i, score: (p.tags ?? []).filter((t) => mine.has(t)).length * 3 + (p.category === category ? 1 : 0) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => strip(x.p))
 }
 
 export async function getPostsByCategory(category: string, limit = 20): Promise<Post[]> {
