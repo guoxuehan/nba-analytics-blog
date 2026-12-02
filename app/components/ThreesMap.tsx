@@ -7,6 +7,8 @@ import { ATTEMPT_BINS, PCT_BINS, cellAt, threesTable, type TeamThreesFile } from
  * 赤が濃いほど勝ち、灰色が濃いほど負け。試合数が少ないマス（30未満）は数字を出さない
  */
 const MIN_N = 30
+/** 狭い画面でも重ならない短い見出し（ATTEMPT_BINS と同じ順） */
+const SHORT = ['10本以上少', '4〜9本少', '±3本', '4〜9本多', '10本以上多']
 const W = 640
 const LABEL_W = 150
 const TOP = 64
@@ -28,8 +30,8 @@ export function ThreesMap({ files, title, subtitle }: { files: TeamThreesFile[];
             3P試投数の差（相手より）→
           </text>
           {ATTEMPT_BINS.map((b, a) => (
-            <text key={b.label} x={LABEL_W + COL_W * (a + 0.5)} y={TOP - 10} textAnchor="middle" className="viz-tick" style={{ fontSize: 15 }}>
-              {b.label.replace('（±3本）', '')}
+            <text key={b.label} x={LABEL_W + COL_W * (a + 0.5)} y={TOP - 10} textAnchor="middle" className="viz-tick" style={{ fontSize: 16 }}>
+              {SHORT[a] ?? b.label}
             </text>
           ))}
           <text x={4} y={TOP - 10} className="viz-tick" style={{ fontSize: 15 }}>

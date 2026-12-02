@@ -34,6 +34,7 @@ import { fetchAnalytics } from './analytics'
 
 import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
 import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
+import { ATTEMPT_BINS, PCT_BINS, TeamThreesFile, cellAt, threesTable } from '../../lib/threes'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -183,6 +184,29 @@ function buildDiscoverySheet(): string[] {
     lines.push(`${head} 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面。「負けなかった」＝そのピリオドで同点にして延長に持ち込んだか、逆転勝ち`)
     for (const b of s.attack) lines.push(`${head} ${b.label}に追う側が最初に3Pを打った: 負けなかった ${r(b.three)} / 最初に2Pを打った: ${r(b.two)}`)
     for (const b of s.defense) lines.push(`${head} ${b.label}に守る側がシュートの前にファウルした: 追う側が負けなかった ${r(b.foul)} / ファウルしなかった: ${r(b.noFoul)}`)
+  }
+
+  // チームの3P: 試投数の差 × 成功率の差ごとの勝率（今季と過去のシーズンをまとめて数える）
+  const threeFiles = ['team-threes.json', 'team-threes-2025-26-regular.json', 'team-threes-2025-26-playoffs.json', 'team-threes-2024-25-regular.json', 'team-threes-2023-24-regular.json']
+    .map((f) => read<TeamThreesFile>(f))
+    .filter((f): f is TeamThreesFile => !!f && f.rows.length > 0)
+  if (threeFiles.length > 0) {
+    const t = threesTable(threeFiles)
+    const head = `[発見 3Pの本数と勝敗 ${t.seasons[0]}〜${t.seasons[t.seasons.length - 1]} ${t.games}試合]`
+    lines.push(`${head} 3Pを相手より多く打ったチームの勝率 ${pct(t.more.won, t.more.n)}（${t.more.n}チーム・試合）`)
+    const sum = (cs: { n: number; won: number }[]) => cs.reduce((a, c) => ({ n: a.n + c.n, won: a.won + c.won }), { n: 0, won: 0 })
+    for (let a = 0; a < ATTEMPT_BINS.length; a++) {
+      const r = sum(PCT_BINS.map((_, p) => cellAt(t.cells, a, p)))
+      lines.push(`${head} 3P試投数が相手と比べて${ATTEMPT_BINS[a].label}チームの勝率 ${pct(r.won, r.n)}（${r.n}チーム・試合）`)
+    }
+    for (let p = 0; p < PCT_BINS.length; p++) {
+      const r = sum(ATTEMPT_BINS.map((_, a) => cellAt(t.cells, a, p)))
+      lines.push(`${head} 3P成功率が相手と比べて${PCT_BINS[p].label}チームの勝率 ${pct(r.won, r.n)}（${r.n}チーム・試合）`)
+    }
+    for (const [a, p] of [[4, 3], [4, 4], [0, 1], [4, 2]] as const) {
+      const c = cellAt(t.cells, a, p)
+      lines.push(`${head} 3P試投数が相手と比べて${ATTEMPT_BINS[a].label}、成功率が${PCT_BINS[p].label}チームの勝率 ${pct(c.won, c.n)}（${c.n}チーム・試合）`)
+    }
   }
 
   // ポゼッション（1回の攻撃）の行方

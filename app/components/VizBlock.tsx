@@ -10,6 +10,13 @@ import late3_2526po from '@/data/viz/late-down3-2025-26-playoffs.json'
 import late3_2425 from '@/data/viz/late-down3-2024-25-regular.json'
 import late3_2324 from '@/data/viz/late-down3-2023-24-regular.json'
 import { LateDown3 } from './LateDown3'
+import threesNow from '@/data/viz/team-threes.json'
+import threes2526 from '@/data/viz/team-threes-2025-26-regular.json'
+import threes2526po from '@/data/viz/team-threes-2025-26-playoffs.json'
+import threes2425 from '@/data/viz/team-threes-2024-25-regular.json'
+import threes2324 from '@/data/viz/team-threes-2023-24-regular.json'
+import { ThreesMap } from './ThreesMap'
+import type { TeamThreesFile } from '@/lib/threes'
 import type { Late3File } from '@/lib/late3'
 import { PossessionData, PossessionOutcomes } from './PossessionOutcomes'
 import { ComebackData, ComebackMap, lateDeficit } from './ComebackMap'
@@ -68,6 +75,16 @@ export function VizBlock({ name }: { name: string }) {
         files={files}
         title="3点差で残り35秒、正解は時間で変わる"
         subtitle="残り25秒より前なら早い2点、それより後は3点。守る側のファウルは残り8秒から"
+      />
+    )
+  }
+  if (name === 'threes-map') {
+    const files = [threesNow, threes2526, threes2526po, threes2425, threes2324] as TeamThreesFile[]
+    return (
+      <ThreesMap
+        files={files}
+        title="勝敗を分けるのは、3Pの本数ではなく成功率"
+        subtitle="横（試投数の差）に動いても勝率はほとんど変わらず、縦（成功率の差）で決まる"
       />
     )
   }
