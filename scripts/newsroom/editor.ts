@@ -5,7 +5,7 @@
  * - 不採用 → 理由をコメントしてクローズ
  * 採用数の上限は DAILY_ARTICLE_COUNT
  */
-import { MODEL, fetchRecentArticles, logUsageSummary } from '../auto-generate'
+import { EDITOR_MODEL, fetchRecentArticles, logUsageSummary } from '../auto-generate'
 import {
   DAILY_ARTICLE_COUNT,
   LABELS,
@@ -82,7 +82,7 @@ async function main() {
   ].join('\n\n')
 
   const { decisions } = await callJson<{ decisions: Decision[] }>({
-    model: MODEL,
+    model: EDITOR_MODEL,
     system: loadPersona('editor-in-chief'),
     user,
     schema: DECISION_SCHEMA,

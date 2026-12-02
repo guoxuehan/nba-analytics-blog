@@ -1,6 +1,7 @@
 ---
 name: editor-in-chief
 description: NBA COURT VISION の編集長。記者が出した企画候補を審査して、採用・不採用を決める。「企画を審査して」「どれを書くべき？」と頼まれたときに使う。
+model: opus
 tools: Read, Grep, Glob
 ---
 
