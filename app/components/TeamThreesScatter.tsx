@@ -78,9 +78,6 @@ function Panel({
       <text x={(PAD.l + W - PAD.r) / 2} y={H - 6} textAnchor="middle" className="viz-tick" style={{ fontSize: 16 }}>
         {x.label}（{x.unit}）→
       </text>
-      <text x={4} y={PAD.t - 8} className="viz-tick" style={{ fontSize: 15 }}>
-        ↑ {y.label}
-      </text>
       {sorted.map((t) => {
         const now = t.season === current
         const k = key(t)
@@ -96,7 +93,7 @@ function Panel({
               strokeWidth={hover === k ? 2.5 : 1}
             />
             {now && (
-              <text x={px(x.get(t)) + 8} y={py(y.get(t)) + 4} className="viz-tick" style={{ fontSize: 12 }}>
+              <text x={px(x.get(t)) + 8} y={py(y.get(t)) + 4} className="viz-tick" style={{ fontSize: 14 }}>
                 {t.abbr}
               </text>
             )}
@@ -125,8 +122,8 @@ export function TeamThreesScatter({ files, title, subtitle }: { files: TeamThree
         <span className="viz-subtitle">{subtitle}</span>
       </figcaption>
       <div className="viz-plot" onPointerLeave={() => setHover(null)}>
-        <Panel points={points} current={current} x={attempts} y={accuracy} title="本数と成功率（点の色＝勝率）" colorByWin hover={hover} setHover={setHover} />
-        <Panel points={points} current={current} x={makes} y={wins} title="3P成功数と勝率" colorByWin={false} hover={hover} setHover={setHover} />
+        <Panel points={points} current={current} x={attempts} y={accuracy} title="本数（横）と成功率（縦）・色＝勝率" colorByWin hover={hover} setHover={setHover} />
+        <Panel points={points} current={current} x={makes} y={wins} title="3P成功数（横）と勝率（縦）" colorByWin={false} hover={hover} setHover={setHover} />
         {h && (
           <div className="viz-tip" style={{ left: '30%', top: 0 }}>
             <div className="viz-tip-title">

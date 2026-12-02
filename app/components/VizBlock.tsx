@@ -16,6 +16,8 @@ import threes2526po from '@/data/viz/team-threes-2025-26-playoffs.json'
 import threes2425 from '@/data/viz/team-threes-2024-25-regular.json'
 import threes2324 from '@/data/viz/team-threes-2023-24-regular.json'
 import { ThreesMap } from './ThreesMap'
+import { TeamThreesScatter } from './TeamThreesScatter'
+import type { TeamThreesFile as TeamThreesTeamFile } from '@/lib/team-threes'
 import type { TeamThreesFile } from '@/lib/threes'
 import type { Late3File } from '@/lib/late3'
 import { PossessionData, PossessionOutcomes } from './PossessionOutcomes'
@@ -85,6 +87,17 @@ export function VizBlock({ name }: { name: string }) {
         files={files}
         title="勝敗を分けるのは、3Pの本数ではなく成功率"
         subtitle="横（試投数の差）に動いても勝率はほとんど変わらず、縦（成功率の差）で決まる"
+      />
+    )
+  }
+  if (name === 'team-threes-scatter') {
+    // レギュラーシーズンだけ（プレーオフは試合数が少なく、チームの成績にならない）
+    const files = [threesNow, threes2526, threes2425, threes2324] as TeamThreesTeamFile[]
+    return (
+      <TeamThreesScatter
+        files={files}
+        title="3Pを多く打つチームが勝つわけではない"
+        subtitle="1点＝1チームの1シーズン。本数と成功率は無関係で、勝率についてくるのは成功率"
       />
     )
   }
