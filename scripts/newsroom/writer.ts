@@ -22,6 +22,7 @@ import {
 import { removeInvalidCharts, stripCharts } from '../../lib/chart'
 import { addCharts } from './graphics-desk'
 import { addLinks } from './link-desk'
+import { markupDesk } from './markup-desk'
 import { removeUnknownViz } from '../../lib/viz'
 import { VALID_CATEGORIES, computeScore } from '../auto-publish'
 import { parseDraft } from '../_parse-draft'
@@ -135,6 +136,18 @@ async function main() {
   } catch (err) {
     console.warn(`  ⚠️  リンク担当: 失敗したためリンクなしで入稿します — ${err instanceof Error ? err.message : err}`)
   }
+  // 🏷 SEOマークアップ担当: タイトル・説明文・タグ・slug・見出しを、検索での見え方に合わせて整える（本文の数字は変えない）
+  let markup = 'なし'
+  try {
+    const result = await markupDesk(meta, body)
+    Object.assign(meta, result.meta)
+    body = result.body
+    markup = result.changes.join(' / ')
+    for (const c of result.changes) console.log(`  🏷 マークアップ担当: ${c}`)
+  } catch (err) {
+    console.warn(`  ⚠️  マークアップ担当: 失敗したためそのまま入稿します — ${err instanceof Error ? err.message : err}`)
+    markup = '失敗（そのまま入稿）'
+  }
   if (!VALID_CATEGORIES.includes(meta.category)) {
     meta.category = issue.body.match(/newsroom:category=(\w+)/)?.[1] ?? 'player_analysis'
   }
@@ -173,6 +186,7 @@ async function main() {
     `| 文字数 | ${charCount}字 |`,
     `| 図版 | ${graphics} |`,
     `| 関連記事へのリンク | ${links} |`,
+    `| SEOマークアップ | ${markup.replace(/\|/g, '／')} |`,
     `| 品質スコア（機械判定） | ${score}点 |`,
     '',
     `**抜粋**: ${meta.excerpt}`,

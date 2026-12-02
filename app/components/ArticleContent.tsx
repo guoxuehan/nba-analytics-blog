@@ -7,12 +7,25 @@ import type { Components } from 'react-markdown'
 import { SHOP_LINE } from '@/lib/affiliates'
 import { CHART_BLOCK, ChartSpec, parseChart } from '@/lib/chart'
 import { VIZ_LINE } from '@/lib/viz'
+import { headingId } from '@/lib/headings'
 import { VizBlock } from './VizBlock'
 import { ArticleChart } from './ArticleChart'
 import { ShopBox } from './ShopBox'
 
 // カスタムコンポーネント定義
+/** React の子要素から文字だけを取り出す（見出しの id を作るため） */
+function textOf(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (node && typeof node === 'object' && 'props' in node) return textOf((node as { props: { children?: React.ReactNode } }).props.children)
+  return ''
+}
+
 const components: Components = {
+  // 見出しに id を付ける（目次から飛べるように。検索結果に節へのリンクが出ることもある）
+  h2({ children }) {
+    return <h2 id={headingId(textOf(children))}>{children}</h2>
+  },
   // 自社記事へのリンクはサイト内の遷移にする（先読みが効く）。外部リンクは新しいタブで開く
   a({ href, children }) {
     if (href?.startsWith('/')) return <Link href={href}>{children}</Link>

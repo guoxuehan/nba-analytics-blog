@@ -7,6 +7,7 @@ import Image from 'next/image'
 import { calculateReadingTime, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
 import { getPostBySlug, getRelatedPosts, getRecentPosts, getPublishedPosts } from '@/lib/post-queries'
 import { ArticleContent } from '@/app/components/ArticleContent'
+import { extractH2 } from '@/lib/headings'
 import { ArticleSidebar } from '@/app/components/ArticleSidebar'
 import { ArticleCardLarge } from '@/app/components/ArticleCardLarge'
 import { ShareButtons } from '@/app/components/ShareButtons'
@@ -99,6 +100,7 @@ export default async function ArticlePage({
   const initialComments: Comment[] = (commentsResult.data ?? []) as Comment[]
 
   const readingTime = calculateReadingTime(post.content)
+  const toc = extractH2(post.content)
   const relatedForBottom = relatedPosts.slice(0, 3)
   const relatedForSidebar = relatedPosts.slice(0, 3)
 
@@ -270,6 +272,24 @@ export default async function ArticlePage({
 
             {/* メインコンテンツ */}
             <main className="min-w-0 flex-1" style={{ maxWidth: '720px' }}>
+
+              {/* 目次（見出しが3つ以上ある記事だけ） */}
+              {toc.length >= 3 && (
+                <nav aria-label="目次" className="mb-8 rounded border border-border p-4" style={{ background: 'var(--bg-secondary)' }}>
+                  <p className="font-bold text-text-primary" style={{ fontSize: '14px' }}>
+                    目次
+                  </p>
+                  <ol className="mt-2 grid gap-1" style={{ fontSize: '15px' }}>
+                    {toc.map((h, i) => (
+                      <li key={h.id}>
+                        <a href={`#${h.id}`} className="text-text-secondary hover:text-text-primary">
+                          {i + 1}. {h.text}
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+              )}
 
               {/* Markdownレンダリング */}
               <ArticleContent content={post.content} />
