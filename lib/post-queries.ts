@@ -13,20 +13,20 @@ import type { Post, PostDetail } from '@/lib/posts'
 const LIST_SECONDS = 600
 const LIST_LIMIT = 1000
 
-export type TaggedPost = Post & { tags: string[] | null }
+export type TaggedPost = Post & { tags: string[] | null; updated_at?: string | null }
 
 const fetchList = unstable_cache(
   async (): Promise<TaggedPost[]> => {
     const { data, error } = await getSupabase()
       .from('articles')
-      .select('id, title, excerpt, category, published_at, created_at, thumbnail_url, slug, published, tags')
+      .select('id, title, excerpt, category, published_at, created_at, updated_at, thumbnail_url, slug, published, tags')
       .eq('published', true)
       .order('published_at', { ascending: false })
       .limit(LIST_LIMIT)
     if (error) throw new Error(error.message)
     return (data ?? []) as TaggedPost[]
   },
-  ['published-posts-v1'],
+  ['published-posts-v2'],
   { revalidate: LIST_SECONDS, tags: ['posts'] },
 )
 
@@ -41,6 +41,11 @@ export const getPublishedList = cache(async (): Promise<TaggedPost[]> => {
 })
 
 const strip = ({ tags: _tags, ...p }: TaggedPost): Post => p
+
+/** サイトマップ用: 公開中の記事と最終更新日時（書き直した記事は更新日時を伝える） */
+export async function getPublishedForSitemap(limit = 1000): Promise<{ slug: string; published_at: string | null; created_at: string; updated_at?: string | null }[]> {
+  return (await getPublishedList()).slice(0, limit)
+}
 
 export async function getPublishedPosts(limit = 20): Promise<Post[]> {
   return (await getPublishedList()).slice(0, limit).map(strip)

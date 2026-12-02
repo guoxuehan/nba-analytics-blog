@@ -57,6 +57,12 @@ export const metadata: Metadata = {
   alternates: {
     types: { 'application/rss+xml': `${SITE_URL}/feed.xml` },
   },
+  // 検索結果・Google Discover で大きな画像（図のサムネイル）を表示してよい
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+  },
   verification: {
     google: '41G1SRV6dpQhDMJROIpMiBCojflXM9voDPxaB75Qock',
   },

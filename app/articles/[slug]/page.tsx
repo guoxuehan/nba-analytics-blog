@@ -133,10 +133,25 @@ export default async function ArticlePage({
       name: 'NBA COURT VISION 編集部',
       url: `${siteUrl}/about`,
     },
+    // 図から作ったサムネイルがあればそれを（OGP と同じ画像）
     image: {
       '@type': 'ImageObject',
-      url: `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${post.category}`,
+      url: post.thumbnail_url
+        ? new URL(post.thumbnail_url, siteUrl).toString()
+        : `${siteUrl}/api/og?title=${encodeURIComponent(post.title)}&category=${post.category}`,
+      width: 1200,
+      height: 630,
     },
+  }
+  // パンくず（トップ › カテゴリ › 記事）。検索結果に階層が表示される
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'NBA COURT VISION', item: siteUrl },
+      { '@type': 'ListItem', position: 2, name: getCategoryLabel(post.category), item: `${siteUrl}/category/${post.category}` },
+      { '@type': 'ListItem', position: 3, name: post.title, item: articleUrl },
+    ],
   }
 
   return (
@@ -146,6 +161,10 @@ export default async function ArticlePage({
         type="application/ld+json"
         // `<` をエスケープして、記事データ経由のスクリプト注入を防ぐ（Next.js の JSON-LD ガイドに従う）
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
       />
 
       <article>
