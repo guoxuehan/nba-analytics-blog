@@ -3,7 +3,6 @@
 import fatigueSummary from '@/data/viz/fatigue-summary.json'
 import { FatigueMap } from '../FatigueMap'
 import type { FatigueSummary } from '@/lib/fatigue'
-import type { TeamThreesFile as TeamThreesTeamFile } from '@/lib/team-threes'
 
 /** :::viz fatigue-map */
 export default function FatigueMapViz() {

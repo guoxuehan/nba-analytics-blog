@@ -6,7 +6,6 @@ import threes2526po from '@/data/viz/team-threes-2025-26-playoffs.json'
 import threes2425 from '@/data/viz/team-threes-2024-25-regular.json'
 import threes2324 from '@/data/viz/team-threes-2023-24-regular.json'
 import { ThreesMap } from '../ThreesMap'
-import type { TeamThreesFile as TeamThreesTeamFile } from '@/lib/team-threes'
 import type { TeamThreesFile } from '@/lib/threes'
 
 /** :::viz threes-map */
