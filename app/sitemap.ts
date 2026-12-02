@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { getPostDate } from '@/lib/posts'
-import { getPublishedPosts } from '@/lib/post-queries'
+import { getPublishedForSitemap } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
 import { TEAMS } from '@/lib/teams'
 import { PLAYERS } from '@/lib/players'
@@ -12,7 +12,7 @@ export const revalidate = 3600
 const CATEGORIES =['player_analysis', 'team_analysis', 'tactics', 'data']
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPublishedPosts(1000)
+  const posts = await getPublishedForSitemap(1000)
 
   const staticPages: MetadataRoute.Sitemap = [
     {
@@ -59,7 +59,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const articlePages: MetadataRoute.Sitemap = posts.map((post) => ({
     url: `${SITE_URL}/articles/${post.slug}`,
-    lastModified: new Date(getPostDate(post)),
+    // 書き直した記事は更新日時を伝える（公開日時より新しいとき）
+    lastModified: new Date(
+      post.updated_at && post.updated_at > getPostDate(post) ? post.updated_at : getPostDate(post),
+    ),
     changeFrequency: 'monthly' as const,
     priority: 0.6,
   }))
