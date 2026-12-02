@@ -294,6 +294,7 @@ async function main() {
     return { text: article.url ? text.split(article.url).join(url) : text, article: { ...article, url } }
   }
 
+  let postedNew = 0
   const summary: string[] = [`### 📣 SNS 自動投稿（${channels.map((c) => c.name).join('・') || '投稿先なし'}）`]
   for (const { issue, text, article } of ready.slice(0, remaining)) {
     const problems = channels.map((c) => c.check(tagged(text, article, c.name).text)).filter(Boolean) as string[]
@@ -352,7 +353,10 @@ async function main() {
     }
     errors.forEach((e) => console.error(`❌ #${issue.number} ${e}`))
     results.forEach((r) => console.log(`📣 #${issue.number} ${r}`))
+    if (results.length > 0 && !issue.body.includes(REPROMOTE_MARK)) postedNew++
   }
+  // 新しい記事の告知を投稿した（＝記事が公開された）ことを、続くステップ（サイトマップの再送信）に伝える
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `posted_new=${postedNew}\n`)
   if (summary.length === 1) summary.push(`- 投稿対象なし（公開済みの配信待ち ${ready.length}件 / 本日の残り枠 ${remaining}本）`)
   appendSummary(summary.join('\n'))
 }
