@@ -1,0 +1,188 @@
+/**
+ * 🏗 SEOプロダクト担当（月1回）: サイトの構造を点検し、改善提案の Issue を出す
+ *
+ * 点検すること:
+ *   1. インデックスの状況: サイトマップの記事のうち最大60本を Search Console の URL 検査で確かめる
+ *   2. 内部リンクの網: 記事どうしのリンク（content/articles）から、どこからもリンクされていない記事を数える
+ *   3. 表示速度: PageSpeed Insights（スマホ）でトップ・記事・データページを測る
+ * 提案はサイトのコードを変えるので、自動では反映しない（社長が選んだ提案だけ実装する）
+ * DRY_RUN=1 なら Issue を作らずに表示する
+ */
+import * as fs from 'fs'
+import * as path from 'path'
+import { MODEL, logUsageSummary } from '../auto-generate'
+import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, loadPersona, readArticle, todayJST } from './_lib'
+import { ServiceAccount, getAccessToken } from './analytics'
+
+const INSPECT_LIMIT = 60
+
+async function sitemapUrls(): Promise<string[]> {
+  const res = await fetch(`${SITE_URL}/sitemap.xml`)
+  if (!res.ok) throw new Error(`sitemap.xml ${res.status}`)
+  return [...(await res.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
+}
+
+/** Search Console の URL 検査（インデックス登録の状況） */
+async function inspect(urls: string[]): Promise<{ url: string; verdict: string; coverage: string; lastCrawl: string }[]> {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+  if (!raw) return []
+  const token = await getAccessToken(JSON.parse(raw) as ServiceAccount, 'https://www.googleapis.com/auth/webmasters.readonly')
+  const siteUrl = process.env.GSC_SITE_URL || `${SITE_URL}/`
+  const out: { url: string; verdict: string; coverage: string; lastCrawl: string }[] = []
+  for (const url of urls) {
+    const res = await fetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inspectionUrl: url, siteUrl, languageCode: 'ja' }),
+    })
+    if (!res.ok) {
+      out.push({ url, verdict: 'ERROR', coverage: `${res.status} ${(await res.text()).slice(0, 120)}`, lastCrawl: '' })
+      if (res.status === 403 || res.status === 429) break
+      continue
+    }
+    const j = (await res.json()) as { inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string } } }
+    const r = j.inspectionResult?.indexStatusResult ?? {}
+    out.push({ url, verdict: r.verdict ?? '', coverage: r.coverageState ?? '', lastCrawl: (r.lastCrawlTime ?? '').slice(0, 10) })
+    await new Promise((r) => setTimeout(r, 300))
+  }
+  return out
+}
+
+/** 記事どうしの内部リンク（content/articles の本文の /articles/<slug> へのリンク） */
+function linkGraph() {
+  const files = fs.existsSync(ARTICLES_DIR) ? fs.readdirSync(ARTICLES_DIR).filter((f) => f.endsWith('.md')) : []
+  const articles = files.map((f) => readArticle(path.join(ARTICLES_DIR, f))).filter((a) => !!a)
+  const inbound = new Map<string, number>(articles.map((a) => [a!.meta.slug, 0]))
+  let links = 0
+  for (const a of articles) {
+    for (const m of a!.body.matchAll(/\]\(\/articles\/([a-z0-9-]+)\)/g)) {
+      if (m[1] === a!.meta.slug) continue
+      links++
+      inbound.set(m[1], (inbound.get(m[1]) ?? 0) + 1)
+    }
+  }
+  const orphans = articles.filter((a) => (inbound.get(a!.meta.slug) ?? 0) === 0).map((a) => ({ slug: a!.meta.slug, title: a!.meta.title, category: a!.meta.category, tags: a!.meta.tags }))
+  const top = [...inbound.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  return { articles: articles.length, links, orphans, top }
+}
+
+/** PageSpeed Insights（スマホ）の主要な数字 */
+async function pagespeed(url: string): Promise<string> {
+  try {
+    const key = process.env.PAGESPEED_API_KEY ? `&key=${process.env.PAGESPEED_API_KEY}` : ''
+    const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance${key}`)
+    if (!res.ok) return `${url}: 測定できず（${res.status}）`
+    const j = (await res.json()) as {
+      lighthouseResult?: { categories?: { performance?: { score?: number } }; audits?: Record<string, { displayValue?: string; title?: string; score?: number | null }> }
+    }
+    const lh = j.lighthouseResult
+    const a = lh?.audits ?? {}
+    const v = (k: string) => a[k]?.displayValue ?? '-'
+    const worst = Object.entries(a)
+      .filter(([, x]) => typeof x.score === 'number' && x.score < 0.5 && x.displayValue)
+      .slice(0, 4)
+      .map(([, x]) => `${x.title}（${x.displayValue}）`)
+    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
+  } catch (err) {
+    return `${url}: 測定できず（${err instanceof Error ? err.message : err}）`
+  }
+}
+
+async function main() {
+  const urls = await sitemapUrls()
+  const articleUrls = urls.filter((u) => u.includes('/articles/'))
+  console.log(`🏗 SEOプロダクト担当: サイトマップ ${urls.length} URL（記事 ${articleUrls.length}）`)
+
+  const inspected = await inspect(articleUrls.slice(0, INSPECT_LIMIT))
+  const byCoverage = new Map<string, number>()
+  for (const r of inspected) byCoverage.set(r.coverage || r.verdict, (byCoverage.get(r.coverage || r.verdict) ?? 0) + 1)
+  const notIndexed = inspected.filter((r) => r.verdict !== 'PASS')
+
+  const graph = linkGraph()
+  const sampleArticle = articleUrls[0]
+  const speed = await Promise.all([SITE_URL, sampleArticle, `${SITE_URL}/season`].filter(Boolean).map((u) => pagespeed(u!)))
+
+  const facts = [
+    `## サイトマップ\n- URL ${urls.length}（記事 ${articleUrls.length}、そのほか ${urls.length - articleUrls.length}）`,
+    `## インデックスの状況（新しい記事から ${inspected.length} 本を URL 検査）`,
+    ...[...byCoverage.entries()].map(([k, n]) => `- ${k}: ${n}本`),
+    ...notIndexed.slice(0, 15).map((r) => `  - 未登録: ${r.url}（${r.coverage}${r.lastCrawl ? `、最終クロール ${r.lastCrawl}` : '、クロール記録なし'}）`),
+    inspected.length === 0 ? '- （Search Console に接続できず、点検していない）' : '',
+    `## 記事どうしの内部リンク（リポジトリの記事 ${graph.articles} 本）`,
+    `- 本文中の記事へのリンク ${graph.links} 本（1記事あたり ${(graph.links / Math.max(1, graph.articles)).toFixed(1)} 本）`,
+    `- どの記事からもリンクされていない記事 ${graph.orphans.length} 本（カテゴリ・タグの一覧ページからは見つけられる）`,
+    ...graph.orphans.slice(0, 20).map((o) => `  - ${o.slug}（${o.category}／${o.tags.slice(0, 3).join('・')}）`),
+    `- いちばんリンクされている記事: ${graph.top.map(([s, n]) => `${s}（${n}）`).join(' / ')}`,
+    `## 表示速度（PageSpeed Insights・スマホ）`,
+    ...speed.map((s) => `- ${s}`),
+    `## 構造化データ・メタ情報（実装済み）`,
+    '- 記事: NewsArticle（画像は図のサムネイル）、パンくず（トップ › カテゴリ › 記事）、見出しの id と目次（見出し3つ以上）、max-image-preview: large、サイトマップの更新日時',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  console.log(facts)
+
+  const { proposals, summary } = await callJson<{ summary: string; proposals: { title: string; what: string; why: string; size: '小' | '中' | '大'; priority: '高' | '中' | '低' }[] }>({
+    model: MODEL,
+    system: loadPersona('seo-product'),
+    user: `次の点検結果から、サイト構造の改善提案を出してほしい。summary には今月の状態を2〜3文で。\n\n${facts}`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['summary', 'proposals'],
+      properties: {
+        summary: { type: 'string' },
+        proposals: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['title', 'what', 'why', 'size', 'priority'],
+            properties: {
+              title: { type: 'string' },
+              what: { type: 'string' },
+              why: { type: 'string' },
+              size: { type: 'string', enum: ['小', '中', '大'] },
+              priority: { type: 'string', enum: ['高', '中', '低'] },
+            },
+          },
+        },
+      },
+    },
+    effort: 'medium',
+    maxTokens: 8000,
+  })
+
+  const order = { 高: 0, 中: 1, 低: 2 }
+  const body = [
+    '> 🏗 SEOプロダクト担当の月次点検です。サイトの構造（インデックス・内部リンク・表示速度・構造化データ）を見て、改善を提案します。',
+    '> 提案はサイトのコードを変えるので、自動では反映しません。**実装してほしい提案の番号を、`@claude` をつけてコメントしてください**（例:「@claude 提案1と3を実装して」）。',
+    '',
+    `## 今月の状態\n${summary}`,
+    '',
+    '## 提案',
+    ...proposals
+      .sort((a, b) => order[a.priority] - order[b.priority])
+      .flatMap((p, i) => [`### ${i + 1}. ${p.title}（優先度: ${p.priority} / 作業: ${p.size}）`, `- **何をするか**: ${p.what}`, `- **なぜ**: ${p.why}`, '']),
+    '<details><summary>点検の結果（数字）</summary>',
+    '',
+    facts,
+    '',
+    '</details>',
+  ].join('\n')
+
+  if (process.env.DRY_RUN === '1') {
+    console.log(`\n=== [SEO] サイト構造の点検 ${todayJST()}\n${body}`)
+  } else {
+    ensureLabels()
+    const num = createIssue(`[SEO] サイト構造の点検 ${todayJST().slice(0, 7)}`, body, [LABELS.seo])
+    console.log(`🏗 Issue #${num}`)
+    appendSummary(`### 🏗 SEOプロダクト担当\n- #${num}（提案 ${proposals.length}件）`)
+  }
+  logUsageSummary()
+}
+
+main().catch((err) => {
+  console.error('❌ SEOプロダクト担当:', err instanceof Error ? err.message : err)
+  process.exit(1)
+})
