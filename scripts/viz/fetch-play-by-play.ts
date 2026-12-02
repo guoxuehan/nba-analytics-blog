@@ -14,6 +14,7 @@
  *   data/viz/late-down3.json     終盤の3点差: 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面（2点か3点か・ファウルか）
  *   data/viz/team-threes.json    チームの3P: 試合ごとのホーム・アウェイの3P試投数・成功数と勝者
  *   data/viz/fatigue.json        疲労とシュート: 選手の連続出場時間 × その試合の累計出場時間 × 距離ごとの試投・成功（選手別）
+ *   data/viz/fatigue-summary.json 疲労とシュートの図用の表（今季と過去3シーズンをまとめたもの）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -26,6 +27,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { DEFICITS, LEFT_MINUTES, MarginsData, comebackTable } from '../../lib/comeback'
+import { FatigueFile, fatigueTable } from '../../lib/fatigue'
 
 const VIZ_DIR = path.join(process.cwd(), 'data', 'viz')
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
@@ -758,6 +760,17 @@ async function main() {
     const table = { season: d.season, through: d.through, games: d.margins.length, left: LEFT_MINUTES, deficits: DEFICITS, cells: comebackTable(d) }
     fs.writeFileSync(path.join(VIZ_DIR, 'comeback.json'), JSON.stringify(table) + '\n', 'utf-8')
     console.log(`  comeback.json: ${table.cells.length}マス`)
+  }
+  // 疲労とシュートの図用の小さな表（記事ページは選手ごとのデータではなく、この表だけを読む）。過去のシーズンも合わせる
+  const fat = state.find((s) => s.ds === (fatigue as unknown as Dataset<Base>))
+  if (fat && !suffix) {
+    const past = ['fatigue-2025-26-regular.json', 'fatigue-2024-25-regular.json', 'fatigue-2023-24-regular.json']
+      .map((f) => path.join(VIZ_DIR, f))
+      .filter((f) => fs.existsSync(f))
+      .map((f) => JSON.parse(fs.readFileSync(f, 'utf-8')) as FatigueFile)
+    const table = fatigueTable([fat.data as unknown as FatigueFile, ...past])
+    fs.writeFileSync(path.join(VIZ_DIR, 'fatigue-summary.json'), JSON.stringify(table) + '\n', 'utf-8')
+    console.log(`  fatigue-summary.json: ${table.games}試合`)
   }
   if (todo.length > 0 && failed / todo.length > 0.2) {
     throw new Error(`${failed}/${todo.length} 試合の取得に失敗しました`)

@@ -1,6 +1,6 @@
 'use client'
 
-import { DIST_LABELS, GAME_LABELS, STINT_LABELS, diffOf, fatigueTable, type Dist, type FatigueCell, type FatigueFile } from '@/lib/fatigue'
+import { DIST_LABELS, GAME_LABELS, STINT_LABELS, diffOf, type Dist, type FatigueCell, type FatigueSummary } from '@/lib/fatigue'
 
 /**
  * 🥵 疲労とシュート: その選手のふだんの成功率と比べて、何ポイント上下したか。
@@ -79,8 +79,7 @@ function Grid({
   )
 }
 
-export function FatigueMap({ files, title, subtitle }: { files: FatigueFile[]; title: string; subtitle: string }) {
-  const t = fatigueTable(files)
+export function FatigueMap({ summary: t, title, subtitle }: { summary: FatigueSummary; title: string; subtitle: string }) {
   const dists: Dist[] = ['3', 'mid', 'rim']
   const shots = dists.reduce((s, d) => s + t.byGame[d].reduce((a, c) => a + c.n, 0), 0)
   return (
