@@ -24,6 +24,8 @@ export const MAX_TOKENS = 32000
 export const EFFORT = 'medium' as const
 // 校正（誤り修正・AIっぽさの除去）に使うモデル
 const PROOFREAD_MODEL = 'claude-opus-5-5'
+/** 編集長（企画の審査）。何を載せるかの判断はサイトの質を決めるので、上位モデルで行う */
+export const EDITOR_MODEL = 'claude-opus-5-5'
 
 // ─── API利用料の記録 ──────────────────────────────────────────────────
 // 1Mトークンあたりのドル（入力 / 出力）。料金改定時はここを更新する
