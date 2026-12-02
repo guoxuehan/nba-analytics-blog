@@ -37,6 +37,7 @@ import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
 import { ATTEMPT_BINS, PCT_BINS, TeamThreesFile, cellAt, threesTable } from '../../lib/threes'
 import { TeamSeason, correlation, perGame, teamSeasons, threePct, winPct } from '../../lib/team-threes'
 import { DIST_LABELS, FatigueCell, FatigueFile, GAME_LABELS, STINT_LABELS, diffOf, fatigueTable, rateOf } from '../../lib/fatigue'
+import { AbsenceCell, MIN_BINS, PlayerGamesFile, REST_BINS, absenceTable, absentPct, expectedPct, longPct } from '../../lib/absence'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -243,6 +244,43 @@ function buildDiscoverySheet(): string[] {
     for (const [g, sIdx] of [[0, 5], [1, 5], [3, 0], [3, 2]] as const) {
       lines.push(`${head} 3P: その試合の出場時間${GAME_LABELS[g]}・連続出場${STINT_LABELS[sIdx]}のとき ${fmt(ft.grid3[g][sIdx])}`)
     }
+  }
+
+  // 出場時間と欠場（次の試合を欠場した割合。ケガ・休養を含む）
+  const pgFiles = ['player-games.json', 'player-games-2025-26-regular.json', 'player-games-2024-25-regular.json', 'player-games-2023-24-regular.json']
+    .map((f) => read<PlayerGamesFile>(f))
+    .filter((f): f is PlayerGamesFile => !!f && f.rows.length > 0)
+  if (pgFiles.length > 0) {
+    const at = absenceTable(pgFiles)
+    const head = `[発見 出場時間と欠場 ${at.seasons[0]}〜${at.seasons[at.seasons.length - 1]} ${at.games}試合]`
+    const fmt = (c: AbsenceCell) => `${absentPct(c).toFixed(1)}%（その選手のふだんの欠場率 ${expectedPct(c).toFixed(1)}%、${c.n}回中${c.absent}回。3試合以上続けて欠場 ${longPct(c).toFixed(2)}%）`
+    lines.push(`${head} ある試合に出た選手が、チームの次の試合を欠場した割合（ケガ・休養を含む。トレード・長期離脱は除く。出場時間は交代の記録から計算）`)
+    MIN_BINS.forEach((b, i) => lines.push(`${head} 前の試合の出場${b.label}: 次の試合を欠場 ${fmt(at.byMin[i])}`))
+    REST_BINS.forEach((b, i) => lines.push(`${head} 次の試合が${b.label}（出場24分以上の選手）: 欠場 ${fmt(at.byRest[i])}`))
+    for (const [mi, ri] of [[3, 0], [3, 2], [0, 0], [0, 2]] as const) {
+      lines.push(`${head} 出場${MIN_BINS[mi].label}で、次の試合が${REST_BINS[ri].label}: 欠場 ${fmt(at.grid[mi][ri])}`)
+    }
+  }
+
+  // 40分の試合だったら: 第4Q残り8分（試合開始から40分）の時点でリードしていたチームと、最終的な勝者
+  const marginFiles = ['margins.json', 'margins-2025-26-regular.json', 'margins-2024-25-regular.json', 'margins-2023-24-regular.json']
+    .map((f) => read<MarginsData>(f))
+    .filter((f): f is MarginsData => !!f && f.margins.length > 0)
+  if (marginFiles.length > 0) {
+    let n = 0
+    let flip = 0
+    let tie = 0
+    for (const f of marginFiles) {
+      for (const g of f.margins) {
+        if (g.m.length < 41) continue
+        const v = g.m[40]
+        n++
+        if (v === 0) tie++
+        else if ((v > 0 ? 1 : -1) !== g.w) flip++
+      }
+    }
+    const seasons = [...new Set(marginFiles.map((f) => f.season))].sort()
+    lines.push(`[発見 40分の試合だったら ${seasons[0]}〜${seasons[seasons.length - 1]} ${n}試合] 試合開始から40分（第4Q残り8分）の時点でリードしていたチームが最終的に負けた試合 ${pct(flip, n)}（${flip}試合）/ 40分の時点で同点だった試合 ${pct(tie, n)}（${tie}試合）`)
   }
 
   // ポゼッション（1回の攻撃）の行方
