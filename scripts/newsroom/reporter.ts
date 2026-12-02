@@ -262,27 +262,6 @@ function buildDiscoverySheet(): string[] {
     }
   }
 
-  // 40分の試合だったら: 第4Q残り8分（試合開始から40分）の時点でリードしていたチームと、最終的な勝者
-  const marginFiles = ['margins.json', 'margins-2025-26-regular.json', 'margins-2024-25-regular.json', 'margins-2023-24-regular.json']
-    .map((f) => read<MarginsData>(f))
-    .filter((f): f is MarginsData => !!f && f.margins.length > 0)
-  if (marginFiles.length > 0) {
-    let n = 0
-    let flip = 0
-    let tie = 0
-    for (const f of marginFiles) {
-      for (const g of f.margins) {
-        if (g.m.length < 41) continue
-        const v = g.m[40]
-        n++
-        if (v === 0) tie++
-        else if ((v > 0 ? 1 : -1) !== g.w) flip++
-      }
-    }
-    const seasons = [...new Set(marginFiles.map((f) => f.season))].sort()
-    lines.push(`[発見 40分の試合だったら ${seasons[0]}〜${seasons[seasons.length - 1]} ${n}試合] 試合開始から40分（第4Q残り8分）の時点でリードしていたチームが最終的に負けた試合 ${pct(flip, n)}（${flip}試合）/ 40分の時点で同点だった試合 ${pct(tie, n)}（${tie}試合）`)
-  }
-
   // ポゼッション（1回の攻撃）の行方
   type PossData = { season: string; through: string; games: string[]; n: number; outcomes: Record<string, { n: number; pts: number }>; ptsHist: number[]; withOrb: number }
   const poss = read<PossData>('possessions.json')
