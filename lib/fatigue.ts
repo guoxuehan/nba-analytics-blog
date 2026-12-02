@@ -51,3 +51,6 @@ export function fatigueTable(files: FatigueFile[]) {
   const games = files.reduce((s, f) => s + f.games.length, 0)
   return { byStint, byGame, grid3, seasons, games }
 }
+
+/** 図に渡す表（fatigueTable の結果。data/viz/fatigue-summary.json に保存される） */
+export type FatigueSummary = ReturnType<typeof fatigueTable>

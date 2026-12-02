@@ -14,6 +14,7 @@
  *   data/viz/late-down3.json     終盤の3点差: 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面（2点か3点か・ファウルか）
  *   data/viz/team-threes.json    チームの3P: 試合ごとのホーム・アウェイの3P試投数・成功数と勝者
  *   data/viz/fatigue.json        疲労とシュート: 選手の連続出場時間 × その試合の累計出場時間 × 距離ごとの試投・成功（選手別）
+ *   data/viz/fatigue-summary.json 疲労とシュートの図用の表（今季と過去3シーズンをまとめたもの）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -26,6 +27,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { DEFICITS, LEFT_MINUTES, MarginsData, comebackTable } from '../../lib/comeback'
+import { FatigueFile, fatigueTable } from '../../lib/fatigue'
 
 const VIZ_DIR = path.join(process.cwd(), 'data', 'viz')
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
@@ -584,7 +586,7 @@ const teamThrees: Dataset<TeamThrees> = {
  */
 export const STINT_BINS = [2, 4, 6, 8, 10, Infinity] // 分（未満）
 export const GAME_BINS = [12, 24, 36, Infinity] // 分（未満）
-export type Fatigue = Base & { cells: Record<string, number[]>; subs: number; samples: string[] }
+export type Fatigue = Base & { v?: number; cells: Record<string, number[]>; subs: number; samples: string[] }
 
 const binOf = (bins: number[], v: number) => bins.findIndex((b) => v < b)
 
@@ -632,6 +634,10 @@ export function fatigueShots(plays: Play[]): { player: string; stint: number; ga
     const dm = text.match(/(\d+)-foot/)
     const d = dm ? parseInt(dm[1], 10) : null
     const three = isThree(!!p.scoringPlay, p.scoreValue, text, t, d, p.coordinate?.x ?? null, p.coordinate?.y ?? null)
+    // ピリオド終了間際（残り3秒以内）の3Pと、35フィート以上の超ロングシュートは除く。
+    // 長く出続けた選手のシュートはクォーターの終わりに集まるので、ブザー前の「投げ込み」が混ざると疲労の影響を大きく見せてしまう
+    const left = clockSeconds(p.clock.displayValue)
+    if ((three && left !== null && left <= 3) || (d !== null && d >= 35)) continue
     const rim = !three && (d === null ? /layup|dunk|tip|putback|alley oop|hook/i.test(`${t} ${text}`) : d <= 4)
     out.push({ player: shooter, stint: binOf(STINT_BINS, stintMin), game: binOf(GAME_BINS, gameMin), dist: three ? '3' : rim ? 'rim' : 'mid', made: !!p.scoringPlay })
   }
@@ -640,7 +646,9 @@ export function fatigueShots(plays: Play[]): { player: string; stint: number; ga
 
 const fatigue: Dataset<Fatigue> = {
   file: 'fatigue.json',
-  empty: (season) => ({ season, through: '', games: [], cells: {}, subs: 0, samples: [] }),
+  empty: (season) => ({ season, through: '', games: [], v: 2, cells: {}, subs: 0, samples: [] }),
+  // v2: ブザー前の投げ込みを除いた。古い形式は集計し直す
+  valid: (d) => d.v === 2,
   add: (data, _id, plays) => {
     for (const p of plays) {
       const sub = /substitution/i.test(p.type?.text ?? '')
@@ -752,6 +760,17 @@ async function main() {
     const table = { season: d.season, through: d.through, games: d.margins.length, left: LEFT_MINUTES, deficits: DEFICITS, cells: comebackTable(d) }
     fs.writeFileSync(path.join(VIZ_DIR, 'comeback.json'), JSON.stringify(table) + '\n', 'utf-8')
     console.log(`  comeback.json: ${table.cells.length}マス`)
+  }
+  // 疲労とシュートの図用の小さな表（記事ページは選手ごとのデータではなく、この表だけを読む）。過去のシーズンも合わせる
+  const fat = state.find((s) => s.ds === (fatigue as unknown as Dataset<Base>))
+  if (fat && !suffix) {
+    const past = ['fatigue-2025-26-regular.json', 'fatigue-2024-25-regular.json', 'fatigue-2023-24-regular.json']
+      .map((f) => path.join(VIZ_DIR, f))
+      .filter((f) => fs.existsSync(f))
+      .map((f) => JSON.parse(fs.readFileSync(f, 'utf-8')) as FatigueFile)
+    const table = fatigueTable([fat.data as unknown as FatigueFile, ...past])
+    fs.writeFileSync(path.join(VIZ_DIR, 'fatigue-summary.json'), JSON.stringify(table) + '\n', 'utf-8')
+    console.log(`  fatigue-summary.json: ${table.games}試合`)
   }
   if (todo.length > 0 && failed / todo.length > 0.2) {
     throw new Error(`${failed}/${todo.length} 試合の取得に失敗しました`)
