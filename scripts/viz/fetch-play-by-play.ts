@@ -15,6 +15,7 @@
  *   data/viz/team-threes.json    チームの3P: 試合ごとのホーム・アウェイの3P試投数・成功数と勝者
  *   data/viz/fatigue.json        疲労とシュート: 選手の連続出場時間 × その試合の累計出場時間 × 距離ごとの試投・成功（選手別）
  *   data/viz/fatigue-summary.json 疲労とシュートの図用の表（今季と過去3シーズンをまとめたもの）
+ *   data/viz/player-games.json   選手の出場時間: 試合ごとの各選手の出場分とチーム、試合日（長く出た次の試合を欠場しやすいか）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -101,7 +102,7 @@ export type DecidedAt = Base & {
 }
 
 /** 試合の両チーム（ESPN の試合情報から。チームの ID は試合経過の team.id と同じ） */
-export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string } } | null
+export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string }; date: string } | null
 
 type Dataset<T extends Base> = {
   file: string
@@ -680,7 +681,82 @@ const fatigue: Dataset<Fatigue> = {
   },
 }
 
-const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees, fatigue] as unknown as Dataset<Base>[]
+/**
+ * 選手の出場時間（試合ごと）: 交代の記録から組み立てた、各選手のその試合の出場分数とチーム。
+ * 「長く出た試合の次の試合を欠場しやすいか」（ケガ・休養の目安）を、出場時間 × 休みの日数で見るため。
+ * rows: games と同じ順に、その試合の [選手ID, チームID, 出場分（小数1桁）] の一覧。dates: 試合日
+ */
+export type PlayerGames = Base & { dates: string[]; teamIds: string[][]; rows: [string, string, number][][] }
+
+export function playerMinutes(plays: Play[]): Map<string, { team: string; sec: number }> {
+  const onSince = new Map<string, number>()
+  const total = new Map<string, number>()
+  const team = new Map<string, string>()
+  let period = 0
+  let periodStart = 0
+  const startOf = (n: number) => (n <= 4 ? (n - 1) * 720 : 2880 + (n - 5) * 300)
+  const leave = (id: string, at: number) => {
+    const since = onSince.get(id)
+    if (since === undefined) return
+    total.set(id, (total.get(id) ?? 0) + Math.max(0, at - since))
+    onSince.delete(id)
+  }
+  let lastAt = 0
+  for (const p of plays) {
+    const at = elapsedSeconds(p)
+    if (at === null) continue
+    lastAt = Math.max(lastAt, at)
+    if (p.period.number !== period) {
+      const end = period ? startOf(period) + (period <= 4 ? 720 : 300) : 0
+      const onCourt = [...onSince.keys()]
+      for (const id of onCourt) leave(id, end)
+      period = p.period.number
+      periodStart = startOf(period)
+      for (const id of onCourt) onSince.set(id, periodStart)
+    }
+    const t = p.type?.text ?? ''
+    const ids = (p.participants ?? []).map((x) => x.athlete?.id ?? '').filter(Boolean)
+    const tid = p.team?.id ?? ''
+    if (/substitution/i.test(t) && ids.length >= 2) {
+      const [enter, exit] = ids
+      if (tid) {
+        team.set(enter, tid)
+        team.set(exit, tid)
+      }
+      leave(exit, at)
+      if (!onSince.has(enter)) onSince.set(enter, at)
+      continue
+    }
+    // プレーの主役（participants の先頭）は、そのプレーのチームの選手
+    if (tid && ids[0] && !team.has(ids[0])) team.set(ids[0], tid)
+    for (const id of ids) if (!onSince.has(id)) onSince.set(id, periodStart)
+  }
+  const end = period ? startOf(period) + (period <= 4 ? 720 : 300) : lastAt
+  for (const id of [...onSince.keys()]) leave(id, end)
+  const out = new Map<string, { team: string; sec: number }>()
+  for (const [id, sec] of total) if (team.get(id)) out.set(id, { team: team.get(id)!, sec })
+  return out
+}
+
+const playerGames: Dataset<PlayerGames> = {
+  file: 'player-games.json',
+  empty: (season) => ({ season, through: '', games: [], dates: [], teamIds: [], rows: [] }),
+  add: (data, _id, plays, game) => {
+    if (!game) throw new Error('試合情報がありません')
+    const mins = playerMinutes(plays)
+    data.dates.push(game.date)
+    data.teamIds.push([game.home.id, game.away.id])
+    data.rows.push([...mins.entries()].map(([id, v]) => [id, v.team, Math.round(v.sec / 6) / 10] as [string, string, number]))
+  },
+  summary: (d) => {
+    const all = d.rows.flat()
+    const avg = all.length ? all.reduce((s, r) => s + r[2], 0) / d.rows.length : 0
+    const over40 = all.filter((r) => r[2] >= 40).length
+    return `${d.rows.length}試合・1試合あたりの出場分合計 ${avg.toFixed(1)}分（両チーム、本来は約480分）・40分以上出た選手 ${over40}回`
+  },
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees, fatigue, playerGames] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
@@ -725,7 +801,7 @@ async function main() {
       const toTeam = (c?: Competitor) => (c ? { id: String(c.team?.id ?? c.id ?? ''), abbr: c.team?.abbreviation ?? '' } : null)
       const home = toTeam(side('home'))
       const away = toTeam(side('away'))
-      const teams: GameTeams = home?.id && away?.id ? { home, away } : null
+      const teams: GameTeams = home?.id && away?.id ? { home, away, date: g.date } : null
       const plays = summary.plays ?? []
       if (plays.length === 0) throw new Error('試合経過データがありません')
       for (const s of state) {
