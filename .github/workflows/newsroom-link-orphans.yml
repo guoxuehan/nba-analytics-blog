@@ -1,0 +1,59 @@
+name: "SEO: 孤立した記事へのリンク（手動）"
+
+# どの記事からもリンクされていない公開記事に、関連の強い公開記事の本文からリンクを1本入れる（scripts/newsroom/link-orphans.ts）。
+# 手動実行したブランチに、書き換えた記事をコミットする（master では実行しない。PR で確かめてから入れる）
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '書き込まずに表示だけする'
+        type: boolean
+        default: false
+
+concurrency:
+  group: newsroom-link-orphans-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  link-orphans:
+    if: github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Claude Code をインストール（サブスクで動かすため）
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: 🔗 孤立した記事へのリンク
+        run: npx tsx scripts/newsroom/link-orphans.ts
+
+      - name: コミット
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ -n "$(git status --porcelain content/articles/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add content/articles/
+            git commit -m "SEO: どこからもリンクされていない公開記事に、関連記事の本文からリンクを入れる"
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          else
+            echo "変更なし"
+          fi

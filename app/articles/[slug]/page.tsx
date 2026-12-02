@@ -88,7 +88,7 @@ export default async function ArticlePage({
   if (!post) notFound()
 
   const [relatedPosts, recentPosts, commentsResult] = await Promise.all([
-    getRelatedPosts(post.category, post.slug, 4),
+    getRelatedPosts(post.category, post.slug, 4, post.tags),
     getRecentPosts(post.slug, 5),
     getSupabase()
       .from('comments')
