@@ -23,12 +23,14 @@ async function sitemapUrls(): Promise<string[]> {
 }
 
 /** Search Console の URL 検査（インデックス登録の状況） */
-async function inspect(urls: string[]): Promise<{ url: string; verdict: string; coverage: string; lastCrawl: string }[]> {
+type Inspected = { url: string; verdict: string; coverage: string; lastCrawl: string; googleCanonical?: string; userCanonical?: string }
+
+async function inspect(urls: string[]): Promise<Inspected[]> {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
   if (!raw) return []
   const token = await getAccessToken(JSON.parse(raw) as ServiceAccount, 'https://www.googleapis.com/auth/webmasters.readonly')
   const siteUrl = process.env.GSC_SITE_URL || `${SITE_URL}/`
-  const out: { url: string; verdict: string; coverage: string; lastCrawl: string }[] = []
+  const out: Inspected[] = []
   for (const url of urls) {
     const res = await fetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
       method: 'POST',
@@ -40,9 +42,18 @@ async function inspect(urls: string[]): Promise<{ url: string; verdict: string; 
       if (res.status === 403 || res.status === 429) break
       continue
     }
-    const j = (await res.json()) as { inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string } } }
+    const j = (await res.json()) as {
+      inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string; userCanonical?: string } }
+    }
     const r = j.inspectionResult?.indexStatusResult ?? {}
-    out.push({ url, verdict: r.verdict ?? '', coverage: r.coverageState ?? '', lastCrawl: (r.lastCrawlTime ?? '').slice(0, 10) })
+    out.push({
+      url,
+      verdict: r.verdict ?? '',
+      coverage: r.coverageState ?? '',
+      lastCrawl: (r.lastCrawlTime ?? '').slice(0, 10),
+      googleCanonical: r.googleCanonical,
+      userCanonical: r.userCanonical,
+    })
     await new Promise((r) => setTimeout(r, 300))
   }
   return out
@@ -106,7 +117,14 @@ async function main() {
     `## サイトマップ\n- URL ${urls.length}（記事 ${articleUrls.length}、そのほか ${urls.length - articleUrls.length}）`,
     `## インデックスの状況（新しい記事から ${inspected.length} 本を URL 検査）`,
     ...[...byCoverage.entries()].map(([k, n]) => `- ${k}: ${n}本`),
-    ...notIndexed.slice(0, 15).map((r) => `  - 未登録: ${r.url}（${r.coverage}${r.lastCrawl ? `、最終クロール ${r.lastCrawl}` : '、クロール記録なし'}）`),
+    ...notIndexed
+      .filter((r) => !/重複|duplicate/i.test(r.coverage))
+      .slice(0, 15)
+      .map((r) => `  - 未登録: ${r.url}（${r.coverage}${r.lastCrawl ? `、最終クロール ${r.lastCrawl}` : '、クロール記録なし'}）`),
+    // 重複扱い: Google がどのページを正規（本物）として選んだか
+    ...notIndexed
+      .filter((r) => /重複|duplicate/i.test(r.coverage))
+      .map((r) => `  - 重複扱い: ${r.url} → Google が選んだ正規ページ ${r.googleCanonical ?? '不明'}（このページが指定した正規ページ ${r.userCanonical ?? 'なし'}）`),
     inspected.length === 0 ? '- （Search Console に接続できず、点検していない）' : '',
     `## 記事どうしの内部リンク（リポジトリの記事 ${graph.articles} 本）`,
     `- 本文中の記事へのリンク ${graph.links} 本（1記事あたり ${(graph.links / Math.max(1, graph.articles)).toFixed(1)} 本）`,
