@@ -584,7 +584,7 @@ const teamThrees: Dataset<TeamThrees> = {
  */
 export const STINT_BINS = [2, 4, 6, 8, 10, Infinity] // 分（未満）
 export const GAME_BINS = [12, 24, 36, Infinity] // 分（未満）
-export type Fatigue = Base & { cells: Record<string, number[]>; subs: number; samples: string[] }
+export type Fatigue = Base & { v?: number; cells: Record<string, number[]>; subs: number; samples: string[] }
 
 const binOf = (bins: number[], v: number) => bins.findIndex((b) => v < b)
 
@@ -632,6 +632,10 @@ export function fatigueShots(plays: Play[]): { player: string; stint: number; ga
     const dm = text.match(/(\d+)-foot/)
     const d = dm ? parseInt(dm[1], 10) : null
     const three = isThree(!!p.scoringPlay, p.scoreValue, text, t, d, p.coordinate?.x ?? null, p.coordinate?.y ?? null)
+    // ピリオド終了間際（残り3秒以内）の3Pと、35フィート以上の超ロングシュートは除く。
+    // 長く出続けた選手のシュートはクォーターの終わりに集まるので、ブザー前の「投げ込み」が混ざると疲労の影響を大きく見せてしまう
+    const left = clockSeconds(p.clock.displayValue)
+    if ((three && left !== null && left <= 3) || (d !== null && d >= 35)) continue
     const rim = !three && (d === null ? /layup|dunk|tip|putback|alley oop|hook/i.test(`${t} ${text}`) : d <= 4)
     out.push({ player: shooter, stint: binOf(STINT_BINS, stintMin), game: binOf(GAME_BINS, gameMin), dist: three ? '3' : rim ? 'rim' : 'mid', made: !!p.scoringPlay })
   }
@@ -640,7 +644,9 @@ export function fatigueShots(plays: Play[]): { player: string; stint: number; ga
 
 const fatigue: Dataset<Fatigue> = {
   file: 'fatigue.json',
-  empty: (season) => ({ season, through: '', games: [], cells: {}, subs: 0, samples: [] }),
+  empty: (season) => ({ season, through: '', games: [], v: 2, cells: {}, subs: 0, samples: [] }),
+  // v2: ブザー前の投げ込みを除いた。古い形式は集計し直す
+  valid: (d) => d.v === 2,
   add: (data, _id, plays) => {
     for (const p of plays) {
       const sub = /substitution/i.test(p.type?.text ?? '')
