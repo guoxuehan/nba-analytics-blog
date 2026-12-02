@@ -35,6 +35,7 @@ import { fetchAnalytics } from './analytics'
 import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
 import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
 import { ATTEMPT_BINS, PCT_BINS, TeamThreesFile, cellAt, threesTable } from '../../lib/threes'
+import { TeamSeason, correlation, perGame, teamSeasons, threePct, winPct } from '../../lib/team-threes'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -207,6 +208,22 @@ function buildDiscoverySheet(): string[] {
       const c = cellAt(t.cells, a, p)
       lines.push(`${head} 3P試投数が相手と比べて${ATTEMPT_BINS[a].label}、成功率が${PCT_BINS[p].label}チームの勝率 ${pct(c.won, c.n)}（${c.n}チーム・試合）`)
     }
+  }
+
+  // チームごと（シーズン単位）の3P: 本数・成功率・成功数と勝率の相関
+  const teamFiles = ['team-threes.json', 'team-threes-2025-26-regular.json', 'team-threes-2024-25-regular.json', 'team-threes-2023-24-regular.json']
+    .map((f) => read<TeamThreesFile>(f))
+    .filter((f): f is TeamThreesFile => !!f && f.rows.length > 0)
+  const ts = teamSeasons(teamFiles)
+  if (ts.length >= 30) {
+    const seasons = [...new Set(ts.map((t) => t.season))].sort()
+    const head = `[発見 チームの3P ${seasons[0]}〜${seasons[seasons.length - 1]} ${ts.length}チーム・シーズン]`
+    const made = (t: TeamSeason) => t.pm / t.g
+    const r = (xs: number[], ys: number[]) => correlation(xs, ys).toFixed(2)
+    lines.push(`${head} 1試合あたりの3P試投数と勝率の相関 ${r(ts.map(perGame), ts.map(winPct))} / 3P成功率と勝率の相関 ${r(ts.map(threePct), ts.map(winPct))} / 1試合あたりの3P成功数と勝率の相関 ${r(ts.map(made), ts.map(winPct))} / 3P試投数と3P成功率の相関 ${r(ts.map(perGame), ts.map(threePct))}`)
+    const cur = ts.filter((t) => t.season === seasons[seasons.length - 1])
+    const most = [...cur].sort((a, b) => perGame(b) - perGame(a))[0]
+    if (most) lines.push(`${head} 今季（${most.g}試合時点）いちばん3Pを打っているのは ${most.abbr}（1試合 ${perGame(most).toFixed(1)}本、成功率 ${threePct(most).toFixed(1)}%、${most.w}勝${most.g - most.w}敗）`)
   }
 
   // ポゼッション（1回の攻撃）の行方

@@ -13,6 +13,7 @@
  *   data/viz/possessions.json    ポゼッションの行方: 1回の攻撃がどう終わったか（2P・3P・FT・シュート失敗・ターンオーバー）
  *   data/viz/late-down3.json     終盤の3点差: 第4Q・延長の残り35秒以内に3点差を追うチームがボールを得た場面（2点か3点か・ファウルか）
  *   data/viz/team-threes.json    チームの3P: 試合ごとのホーム・アウェイの3P試投数・成功数と勝者
+ *   data/viz/fatigue.json        疲労とシュート: 選手の連続出場時間 × その試合の累計出場時間 × 距離ごとの試投・成功（選手別）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -55,6 +56,7 @@ export type Play = {
   type?: { text?: string }
   coordinate?: { x?: number; y?: number }
   team?: { id?: string }
+  participants?: { athlete?: { id?: string } }[]
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -96,11 +98,16 @@ export type DecidedAt = Base & {
   decided: { id: string; t: number; ot: boolean; margin: number }[]
 }
 
+/** 試合の両チーム（ESPN の試合情報から。チームの ID は試合経過の team.id と同じ） */
+export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string } } | null
+
 type Dataset<T extends Base> = {
   file: string
   empty: (season: string) => T
-  add: (data: T, gameId: string, plays: Play[]) => void
+  add: (data: T, gameId: string, plays: Play[], teams: GameTeams) => void
   summary: (data: T) => string
+  /** 保存済みのデータが今の形式か（形式を変えたときは false を返すと、最初から集計し直す） */
+  valid?: (data: T) => boolean
 }
 
 const BIN_SEC = 15
@@ -526,14 +533,19 @@ const late3: Dataset<Late3> = {
 /**
  * チームの3P（試合ごと）: ホーム・アウェイそれぞれの3P試投数と成功数、勝者。
  * 「3Pを相手より多く打てば勝てるのか」を、試投数の差 × 成功率の差で答えるため。
- * games と同じ順に [ホーム3PA, ホーム3PM, アウェイ3PA, アウェイ3PM, ホームが勝ったら1] を持つ
+ * games と同じ順に rows: [ホーム3PA, ホーム3PM, アウェイ3PA, アウェイ3PM, ホームが勝ったら1]、teams: [ホームの略称, アウェイの略称] を持つ
  */
-export type TeamThrees = Base & { rows: number[][] }
+export type TeamThrees = Base & { rows: number[][]; teams: string[][] }
 const teamThrees: Dataset<TeamThrees> = {
   file: 'team-threes.json',
-  empty: (season) => ({ season, through: '', games: [], rows: [] }),
-  add: (data, _id, plays) => {
-    const { homeId, awayId } = teamSides(plays)
+  empty: (season) => ({ season, through: '', games: [], rows: [], teams: [] }),
+  // チーム名（teams）がない古い形式なら集計し直す
+  valid: (d) => Array.isArray(d.teams) && d.teams.length === d.rows.length,
+  add: (data, _id, plays, game) => {
+    const sides = teamSides(plays)
+    // ホーム・アウェイは試合情報を優先する（得点から割り出すより確実）
+    const homeId = game?.home.id || sides.homeId
+    const awayId = game?.away.id || sides.awayId
     if (!homeId || !awayId || homeId === awayId) throw new Error('ホーム・アウェイが分かりません')
     const t = { [homeId]: [0, 0], [awayId]: [0, 0] } as Record<string, number[]>
     for (const p of plays) {
@@ -551,6 +563,7 @@ const teamThrees: Dataset<TeamThrees> = {
     const last = plays[plays.length - 1]
     const homeWin = (last?.homeScore ?? 0) > (last?.awayScore ?? 0) ? 1 : 0
     data.rows.push([t[homeId][0], t[homeId][1], t[awayId][0], t[awayId][1], homeWin])
+    data.teams.push([game?.home.abbr ?? '', game?.away.abbr ?? ''])
   },
   summary: (d) => {
     const n = d.rows.length
@@ -561,7 +574,105 @@ const teamThrees: Dataset<TeamThrees> = {
   },
 }
 
-const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees] as unknown as Dataset<Base>[]
+/**
+ * 疲労とシュート: シュートを打った選手が、コートに入ってから何分たっていたか（連続出場時間）と、
+ * その試合で何分出ていたか（累計出場時間）ごとに、距離の帯（ゴール下・ミドル・3P）別の試投数と成功数を数える。
+ * 選手ごとに数えるので、あとで「その選手のふだんの成功率と比べて」上下を出せる（長く出る主力ほどうまい、という偏りを除くため）。
+ * - 出場時間は交代の記録（「A enters the game for B」）から組み立てる。クォーターの間の休みでは連続出場を区切る
+ * - 交代の記録がない選手は、最初にプレーに出てきたクォーターの始めから出ていたとみなす
+ * cells: "選手ID|連続の帯|累計の帯|距離" → [試投, 成功]
+ */
+export const STINT_BINS = [2, 4, 6, 8, 10, Infinity] // 分（未満）
+export const GAME_BINS = [12, 24, 36, Infinity] // 分（未満）
+export type Fatigue = Base & { cells: Record<string, number[]>; subs: number; samples: string[] }
+
+const binOf = (bins: number[], v: number) => bins.findIndex((b) => v < b)
+
+export function fatigueShots(plays: Play[]): { player: string; stint: number; game: number; dist: 'rim' | 'mid' | '3'; made: boolean }[] {
+  const out: { player: string; stint: number; game: number; dist: 'rim' | 'mid' | '3'; made: boolean }[] = []
+  const onSince = new Map<string, number>() // 選手 → コートに入った時刻（試合開始からの秒）
+  const total = new Map<string, number>() // 選手 → それまでの出場秒数（いまの出場分を除く）
+  let period = 0
+  let periodStart = 0
+  const leave = (id: string, at: number) => {
+    const since = onSince.get(id)
+    if (since === undefined) return
+    total.set(id, (total.get(id) ?? 0) + Math.max(0, at - since))
+    onSince.delete(id)
+  }
+  for (const p of plays) {
+    const at = elapsedSeconds(p)
+    if (at === null) continue
+    // 新しいクォーター: 前のクォーターの終わりで全員の出場をいったん締め、休みのあとに続けて出ている扱いにする
+    if (p.period.number !== period) {
+      const startOf = (n: number) => (n <= 4 ? (n - 1) * 720 : 2880 + (n - 5) * 300)
+      const end = period ? startOf(period) + (period <= 4 ? 720 : 300) : 0
+      const onCourt = [...onSince.keys()]
+      for (const id of onCourt) leave(id, end)
+      period = p.period.number
+      periodStart = startOf(period)
+      for (const id of onCourt) onSince.set(id, periodStart)
+    }
+    const t = p.type?.text ?? ''
+    const ids = (p.participants ?? []).map((x) => x.athlete?.id ?? '').filter(Boolean)
+    if (/substitution/i.test(t) && ids.length >= 2) {
+      const [enter, exit] = ids
+      leave(exit, at)
+      if (!onSince.has(enter)) onSince.set(enter, at)
+      continue
+    }
+    // 交代の記録なしにプレーに出てきた選手は、このクォーターの始めから出ていたとみなす
+    for (const id of ids) if (!onSince.has(id)) onSince.set(id, periodStart)
+    const text = p.text ?? ''
+    if (!p.shootingPlay || /free throw/i.test(t) || /free throw/i.test(text) || ids.length === 0) continue
+    const shooter = ids[0]
+    const since = onSince.get(shooter) ?? periodStart
+    const stintMin = (at - since) / 60
+    const gameMin = ((total.get(shooter) ?? 0) + (at - since)) / 60
+    const dm = text.match(/(\d+)-foot/)
+    const d = dm ? parseInt(dm[1], 10) : null
+    const three = isThree(!!p.scoringPlay, p.scoreValue, text, t, d, p.coordinate?.x ?? null, p.coordinate?.y ?? null)
+    const rim = !three && (d === null ? /layup|dunk|tip|putback|alley oop|hook/i.test(`${t} ${text}`) : d <= 4)
+    out.push({ player: shooter, stint: binOf(STINT_BINS, stintMin), game: binOf(GAME_BINS, gameMin), dist: three ? '3' : rim ? 'rim' : 'mid', made: !!p.scoringPlay })
+  }
+  return out
+}
+
+const fatigue: Dataset<Fatigue> = {
+  file: 'fatigue.json',
+  empty: (season) => ({ season, through: '', games: [], cells: {}, subs: 0, samples: [] }),
+  add: (data, _id, plays) => {
+    for (const p of plays) {
+      const sub = /substitution/i.test(p.type?.text ?? '')
+      if (sub) data.subs++
+      // 交代とブロックされたシュートで、participants の並び（誰が先か）を確かめるための見本
+      if ((sub || / blocks /.test(p.text ?? '')) && data.samples.length < 8) {
+        data.samples.push(`${p.text} | ${JSON.stringify((p.participants ?? []).map((x) => x.athlete?.id))}`)
+      }
+    }
+    for (const x of fatigueShots(plays)) {
+      const key = `${x.player}|${x.stint}|${x.game}|${x.dist}`
+      const c = (data.cells[key] ??= [0, 0])
+      c[0]++
+      if (x.made) c[1]++
+    }
+  },
+  summary: (d) => {
+    const by = new Map<string, number[]>()
+    for (const [k, [n, m]] of Object.entries(d.cells)) {
+      const [, stint, , dist] = k.split('|')
+      const key = `${dist} 連続${stint}`
+      const c = by.get(key) ?? [0, 0]
+      c[0] += n
+      c[1] += m
+      by.set(key, c)
+    }
+    const rows = [...by.entries()].sort().map(([k, [n, m]]) => `${k}: ${((100 * m) / n).toFixed(1)}%（${n}）`)
+    return `交代 ${d.subs}回 / マス ${Object.keys(d.cells).length}\n    ${rows.join(' / ')}\n    交代の見本: ${d.samples.join(' ‖ ')}`
+  },
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees, fatigue] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
@@ -590,7 +701,7 @@ async function main() {
   const state = DATASETS.map((ds) => {
     const file = path.join(VIZ_DIR, ds.file.replace(/\.json$/, `${suffix}.json`))
     let data = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf-8')) as Base) : ds.empty(season)
-    if (data.season !== season) data = ds.empty(season)
+    if (data.season !== season || (ds.valid && !ds.valid(data))) data = ds.empty(season)
     return { ds, file, data, done: new Set(data.games) }
   })
   const todo = finished.filter((g) => state.some((s) => !s.done.has(g.id)))
@@ -599,13 +710,20 @@ async function main() {
   let failed = 0
   for (const g of todo) {
     try {
-      const summary = await getJson<{ plays?: Play[] }>(`${ESPN}/summary?event=${g.id}`)
+      type Competitor = { id?: string; homeAway?: string; team?: { id?: string; abbreviation?: string } }
+      const summary = await getJson<{ plays?: Play[]; header?: { competitions?: { competitors?: Competitor[] }[] } }>(`${ESPN}/summary?event=${g.id}`)
+      const comps = summary.header?.competitions?.[0]?.competitors ?? []
+      const side = (h: string) => comps.find((c) => c.homeAway === h)
+      const toTeam = (c?: Competitor) => (c ? { id: String(c.team?.id ?? c.id ?? ''), abbr: c.team?.abbreviation ?? '' } : null)
+      const home = toTeam(side('home'))
+      const away = toTeam(side('away'))
+      const teams: GameTeams = home?.id && away?.id ? { home, away } : null
       const plays = summary.plays ?? []
       if (plays.length === 0) throw new Error('試合経過データがありません')
       for (const s of state) {
         if (s.done.has(g.id)) continue
         try {
-          s.ds.add(s.data, g.id, plays)
+          s.ds.add(s.data, g.id, plays, teams)
           s.data.games.push(g.id)
           s.done.add(g.id)
           if (g.date > s.data.through) s.data.through = g.date
