@@ -96,11 +96,16 @@ export type DecidedAt = Base & {
   decided: { id: string; t: number; ot: boolean; margin: number }[]
 }
 
+/** 試合の両チーム（ESPN の試合情報から。チームの ID は試合経過の team.id と同じ） */
+export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string } } | null
+
 type Dataset<T extends Base> = {
   file: string
   empty: (season: string) => T
-  add: (data: T, gameId: string, plays: Play[]) => void
+  add: (data: T, gameId: string, plays: Play[], teams: GameTeams) => void
   summary: (data: T) => string
+  /** 保存済みのデータが今の形式か（形式を変えたときは false を返すと、最初から集計し直す） */
+  valid?: (data: T) => boolean
 }
 
 const BIN_SEC = 15
@@ -526,14 +531,19 @@ const late3: Dataset<Late3> = {
 /**
  * チームの3P（試合ごと）: ホーム・アウェイそれぞれの3P試投数と成功数、勝者。
  * 「3Pを相手より多く打てば勝てるのか」を、試投数の差 × 成功率の差で答えるため。
- * games と同じ順に [ホーム3PA, ホーム3PM, アウェイ3PA, アウェイ3PM, ホームが勝ったら1] を持つ
+ * games と同じ順に rows: [ホーム3PA, ホーム3PM, アウェイ3PA, アウェイ3PM, ホームが勝ったら1]、teams: [ホームの略称, アウェイの略称] を持つ
  */
-export type TeamThrees = Base & { rows: number[][] }
+export type TeamThrees = Base & { rows: number[][]; teams: string[][] }
 const teamThrees: Dataset<TeamThrees> = {
   file: 'team-threes.json',
-  empty: (season) => ({ season, through: '', games: [], rows: [] }),
-  add: (data, _id, plays) => {
-    const { homeId, awayId } = teamSides(plays)
+  empty: (season) => ({ season, through: '', games: [], rows: [], teams: [] }),
+  // チーム名（teams）がない古い形式なら集計し直す
+  valid: (d) => Array.isArray(d.teams) && d.teams.length === d.rows.length,
+  add: (data, _id, plays, game) => {
+    const sides = teamSides(plays)
+    // ホーム・アウェイは試合情報を優先する（得点から割り出すより確実）
+    const homeId = game?.home.id || sides.homeId
+    const awayId = game?.away.id || sides.awayId
     if (!homeId || !awayId || homeId === awayId) throw new Error('ホーム・アウェイが分かりません')
     const t = { [homeId]: [0, 0], [awayId]: [0, 0] } as Record<string, number[]>
     for (const p of plays) {
@@ -551,6 +561,7 @@ const teamThrees: Dataset<TeamThrees> = {
     const last = plays[plays.length - 1]
     const homeWin = (last?.homeScore ?? 0) > (last?.awayScore ?? 0) ? 1 : 0
     data.rows.push([t[homeId][0], t[homeId][1], t[awayId][0], t[awayId][1], homeWin])
+    data.teams.push([game?.home.abbr ?? '', game?.away.abbr ?? ''])
   },
   summary: (d) => {
     const n = d.rows.length
@@ -590,7 +601,7 @@ async function main() {
   const state = DATASETS.map((ds) => {
     const file = path.join(VIZ_DIR, ds.file.replace(/\.json$/, `${suffix}.json`))
     let data = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf-8')) as Base) : ds.empty(season)
-    if (data.season !== season) data = ds.empty(season)
+    if (data.season !== season || (ds.valid && !ds.valid(data))) data = ds.empty(season)
     return { ds, file, data, done: new Set(data.games) }
   })
   const todo = finished.filter((g) => state.some((s) => !s.done.has(g.id)))
@@ -599,13 +610,20 @@ async function main() {
   let failed = 0
   for (const g of todo) {
     try {
-      const summary = await getJson<{ plays?: Play[] }>(`${ESPN}/summary?event=${g.id}`)
+      type Competitor = { id?: string; homeAway?: string; team?: { id?: string; abbreviation?: string } }
+      const summary = await getJson<{ plays?: Play[]; header?: { competitions?: { competitors?: Competitor[] }[] } }>(`${ESPN}/summary?event=${g.id}`)
+      const comps = summary.header?.competitions?.[0]?.competitors ?? []
+      const side = (h: string) => comps.find((c) => c.homeAway === h)
+      const toTeam = (c?: Competitor) => (c ? { id: String(c.team?.id ?? c.id ?? ''), abbr: c.team?.abbreviation ?? '' } : null)
+      const home = toTeam(side('home'))
+      const away = toTeam(side('away'))
+      const teams: GameTeams = home?.id && away?.id ? { home, away } : null
       const plays = summary.plays ?? []
       if (plays.length === 0) throw new Error('試合経過データがありません')
       for (const s of state) {
         if (s.done.has(g.id)) continue
         try {
-          s.ds.add(s.data, g.id, plays)
+          s.ds.add(s.data, g.id, plays, teams)
           s.data.games.push(g.id)
           s.done.add(g.id)
           if (g.date > s.data.through) s.data.through = g.date
