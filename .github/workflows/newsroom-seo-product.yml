@@ -32,6 +32,8 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       GSC_SITE_URL: ${{ vars.GSC_SITE_URL }}
+      # 表示速度の測定（PageSpeed Insights）。未設定だと回数制限で測れないことがある
+      PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
       NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com' }}
     steps:
       - uses: actions/checkout@v4
