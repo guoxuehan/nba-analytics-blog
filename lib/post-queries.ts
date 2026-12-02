@@ -40,6 +40,7 @@ export const getPublishedList = cache(async (): Promise<TaggedPost[]> => {
   }
 })
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const strip = ({ tags: _tags, ...p }: TaggedPost): Post => p
 
 /** サイトマップ用: 公開中の記事と最終更新日時（書き直した記事は更新日時を伝える） */

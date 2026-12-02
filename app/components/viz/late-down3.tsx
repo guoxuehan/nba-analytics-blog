@@ -6,7 +6,6 @@ import late3_2526po from '@/data/viz/late-down3-2025-26-playoffs.json'
 import late3_2425 from '@/data/viz/late-down3-2024-25-regular.json'
 import late3_2324 from '@/data/viz/late-down3-2023-24-regular.json'
 import { LateDown3 } from '../LateDown3'
-import type { TeamThreesFile as TeamThreesTeamFile } from '@/lib/team-threes'
 import type { Late3File } from '@/lib/late3'
 
 /** :::viz late-down3 */
