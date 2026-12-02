@@ -36,6 +36,7 @@ import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
 import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
 import { ATTEMPT_BINS, PCT_BINS, TeamThreesFile, cellAt, threesTable } from '../../lib/threes'
 import { TeamSeason, correlation, perGame, teamSeasons, threePct, winPct } from '../../lib/team-threes'
+import { DIST_LABELS, FatigueCell, FatigueFile, GAME_LABELS, STINT_LABELS, diffOf, fatigueTable, rateOf } from '../../lib/fatigue'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -224,6 +225,24 @@ function buildDiscoverySheet(): string[] {
     const cur = ts.filter((t) => t.season === seasons[seasons.length - 1])
     const most = [...cur].sort((a, b) => perGame(b) - perGame(a))[0]
     if (most) lines.push(`${head} 今季（${most.g}試合時点）いちばん3Pを打っているのは ${most.abbr}（1試合 ${perGame(most).toFixed(1)}本、成功率 ${threePct(most).toFixed(1)}%、${most.w}勝${most.g - most.w}敗）`)
+  }
+
+  // 疲労とシュート（選手ごとのふだんの成功率と比べた差。今季と過去のシーズンをまとめて数える）
+  const fatigueFiles = ['fatigue.json', 'fatigue-2025-26-regular.json', 'fatigue-2024-25-regular.json', 'fatigue-2023-24-regular.json']
+    .map((f) => read<FatigueFile>(f))
+    .filter((f): f is FatigueFile => !!f && f.games.length > 0)
+  if (fatigueFiles.length > 0) {
+    const ft = fatigueTable(fatigueFiles)
+    const head = `[発見 疲労とシュート ${ft.seasons[0]}〜${ft.seasons[ft.seasons.length - 1]} ${ft.games}試合]`
+    const fmt = (c: FatigueCell) => `${rateOf(c).toFixed(1)}%（ふだんとの差 ${diffOf(c) >= 0 ? '+' : ''}${diffOf(c).toFixed(1)}ポイント、${c.n}本）`
+    lines.push(`${head} 差＝その選手のそのシーズンのふだんの成功率との差。出場時間は交代の記録から計算。ピリオド終了3秒前以降の3Pと35フィート以上のシュートは除く`)
+    for (const d of ['3', 'mid', 'rim'] as const) {
+      lines.push(`${head} ${DIST_LABELS[d]}: その試合の出場時間 ` + GAME_LABELS.map((g, i) => `${g} ${fmt(ft.byGame[d][i])}`).join(' / '))
+    }
+    lines.push(`${head} 3P: 連続出場時間（コートに入ってから） ` + STINT_LABELS.map((g, i) => `${g} ${fmt(ft.byStint['3'][i])}`).join(' / '))
+    for (const [g, sIdx] of [[0, 5], [1, 5], [3, 0], [3, 2]] as const) {
+      lines.push(`${head} 3P: その試合の出場時間${GAME_LABELS[g]}・連続出場${STINT_LABELS[sIdx]}のとき ${fmt(ft.grid3[g][sIdx])}`)
+    }
   }
 
   // ポゼッション（1回の攻撃）の行方

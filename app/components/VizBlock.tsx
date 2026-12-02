@@ -17,6 +17,12 @@ import threes2425 from '@/data/viz/team-threes-2024-25-regular.json'
 import threes2324 from '@/data/viz/team-threes-2023-24-regular.json'
 import { ThreesMap } from './ThreesMap'
 import { TeamThreesScatter } from './TeamThreesScatter'
+import fatigueNow from '@/data/viz/fatigue.json'
+import fatigue2526 from '@/data/viz/fatigue-2025-26-regular.json'
+import fatigue2425 from '@/data/viz/fatigue-2024-25-regular.json'
+import fatigue2324 from '@/data/viz/fatigue-2023-24-regular.json'
+import { FatigueMap } from './FatigueMap'
+import type { FatigueFile } from '@/lib/fatigue'
 import type { TeamThreesFile as TeamThreesTeamFile } from '@/lib/team-threes'
 import type { TeamThreesFile } from '@/lib/threes'
 import type { Late3File } from '@/lib/late3'
@@ -98,6 +104,16 @@ export function VizBlock({ name }: { name: string }) {
         files={files}
         title="3Pを多く打つチームが勝つわけではない"
         subtitle="1点＝1チームの1シーズン。本数と成功率は無関係で、勝率についてくるのは成功率"
+      />
+    )
+  }
+  if (name === 'fatigue-map') {
+    const files = [fatigueNow, fatigue2526, fatigue2425, fatigue2324] as unknown as FatigueFile[]
+    return (
+      <FatigueMap
+        files={files}
+        title="疲れで落ちるのは3Pだけ。36分を超えると5ポイント下がる"
+        subtitle="選手ごとのふだんの成功率と比べた差。ゴール下とミドルは、長く出ても落ちない"
       />
     )
   }
