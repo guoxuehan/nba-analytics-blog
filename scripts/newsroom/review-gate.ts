@@ -8,6 +8,7 @@
  *
  * 環境変数: PR, FILE, SCORE_BEFORE, SCORE_AFTER, DESK_RESULT（structured_output の JSON）, DESK_OUTCOME, CHANGED
  */
+import { execFileSync } from 'child_process'
 import { LABELS, QUALITY_THRESHOLD, appendSummary, commentPr, dispatchWorkflow, gh, ghJson } from './_lib'
 
 type DeskResult = {
@@ -82,7 +83,19 @@ function removeLabels(...names: string[]) {
 if (autoMerge) {
   removeLabels(LABELS.reviewNg, LABELS.needsHuman)
   gh(['pr', 'edit', pr, '--add-label', LABELS.reviewOk])
-  gh(['pr', 'merge', pr, '--squash', '--delete-branch'])
+  // 同じ時刻に何本も校閲が終わると、先にマージされた記事で master が進み「Base branch was modified」で失敗することがある
+  // （2026-12-02 に1本が公開されずに残った）。少し待って最大4回やり直す
+  for (let attempt = 1; ; attempt++) {
+    try {
+      gh(['pr', 'merge', pr, '--squash', '--delete-branch'])
+      break
+    } catch (err) {
+      if (attempt >= 4) throw err
+      const wait = 15 + Math.floor(Math.random() * 30)
+      console.warn(`⚠️  マージに失敗（${attempt}回目）。${wait}秒待ってやり直します: ${err instanceof Error ? err.message.split('\n')[0] : err}`)
+      execFileSync('sleep', [String(wait)])
+    }
+  }
   // GITHUB_TOKEN によるマージでは push イベントが発火しないため、公開ワークフローを明示的に起動する
   dispatchWorkflow('newsroom-publish.yml')
 } else {
