@@ -14,7 +14,7 @@ import { MODEL, logUsageSummary } from '../auto-generate'
 import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, loadPersona, readArticle, todayJST } from './_lib'
 import { ServiceAccount, getAccessToken } from './analytics'
 
-const INSPECT_LIMIT = 60
+const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
 
 async function sitemapUrls(): Promise<string[]> {
   const res = await fetch(`${SITE_URL}/sitemap.xml`)
@@ -99,6 +99,19 @@ async function pagespeed(url: string): Promise<string> {
   }
 }
 
+/** 別アドレス（vercel.app）から本来のアドレスへ、恒久的に移しているか（Google が vercel.app を正規に選ばないように） */
+async function checkAliasRedirect(): Promise<string> {
+  const alias = process.env.VERCEL_ALIAS_URL || 'https://nba-analytics-blog.vercel.app'
+  try {
+    const res = await fetch(`${alias}/articles/test-redirect?x=1`, { redirect: 'manual' })
+    const loc = res.headers.get('location') ?? ''
+    const ok = (res.status === 301 || res.status === 308) && loc.startsWith(SITE_URL)
+    return `${alias} → ${res.status} ${loc || '（移動先なし）'}${ok ? '（正しく恒久的に移している）' : '（要確認: 恒久的な移動になっていない）'}`
+  } catch (err) {
+    return `${alias} の確認に失敗（${err instanceof Error ? err.message : err}）`
+  }
+}
+
 async function main() {
   const urls = await sitemapUrls()
   const articleUrls = urls.filter((u) => u.includes('/articles/'))
@@ -109,6 +122,8 @@ async function main() {
   for (const r of inspected) byCoverage.set(r.coverage || r.verdict, (byCoverage.get(r.coverage || r.verdict) ?? 0) + 1)
   const notIndexed = inspected.filter((r) => r.verdict !== 'PASS')
 
+  const alias = await checkAliasRedirect()
+  console.log(`別アドレスの移動: ${alias}`)
   const graph = linkGraph()
   const sampleArticle = articleUrls[0]
   const speed = await Promise.all([SITE_URL, sampleArticle, `${SITE_URL}/season`].filter(Boolean).map((u) => pagespeed(u!)))
@@ -126,6 +141,7 @@ async function main() {
       .filter((r) => /重複|duplicate/i.test(r.coverage))
       .map((r) => `  - 重複扱い: ${r.url} → Google が選んだ正規ページ ${r.googleCanonical ?? '不明'}（このページが指定した正規ページ ${r.userCanonical ?? 'なし'}）`),
     inspected.length === 0 ? '- （Search Console に接続できず、点検していない）' : '',
+    `## 別アドレス（vercel.app）からの移動\n- ${alias}`,
     `## 記事どうしの内部リンク（リポジトリの記事 ${graph.articles} 本）`,
     `- 本文中の記事へのリンク ${graph.links} 本（1記事あたり ${(graph.links / Math.max(1, graph.articles)).toFixed(1)} 本）`,
     `- どの記事からもリンクされていない記事 ${graph.orphans.length} 本（カテゴリ・タグの一覧ページからは見つけられる）`,
