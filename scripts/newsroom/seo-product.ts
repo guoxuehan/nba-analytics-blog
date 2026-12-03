@@ -14,7 +14,7 @@ import { MODEL, logUsageSummary } from '../auto-generate'
 import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, loadPersona, readArticle, todayJST } from './_lib'
 import { ServiceAccount, getAccessToken } from './analytics'
 
-const INSPECT_LIMIT = 60
+const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
 
 async function sitemapUrls(): Promise<string[]> {
   const res = await fetch(`${SITE_URL}/sitemap.xml`)

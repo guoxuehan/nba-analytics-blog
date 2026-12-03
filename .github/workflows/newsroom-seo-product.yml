@@ -11,6 +11,10 @@ on:
         description: 'Issue を作らずに表示だけする'
         type: boolean
         default: false
+      inspect_limit:
+        description: 'URL 検査する記事の本数（既定60。全部なら200）'
+        required: false
+        default: '60'
 
 concurrency:
   group: newsroom-seo-product
@@ -27,6 +31,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      INSPECT_LIMIT: ${{ inputs.inspect_limit || '60' }}
       # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
