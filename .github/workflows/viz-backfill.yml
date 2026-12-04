@@ -76,6 +76,10 @@ jobs:
           PBP_SEASON_TYPE: '2'
           PBP_SUFFIX: 2023-24-regular
 
+      - name: 選手の生年月日（年齢別の分析用）
+        continue-on-error: true
+        run: npx tsx scripts/viz/fetch-player-ages.ts
+
       - name: 集計結果をコミット
         run: |
           if [ -n "$(git status --porcelain data/viz/)" ]; then

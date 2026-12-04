@@ -244,6 +244,21 @@ function buildDiscoverySheet(): string[] {
     for (const [g, sIdx] of [[0, 5], [1, 5], [3, 0], [3, 2]] as const) {
       lines.push(`${head} 3P: その試合の出場時間${GAME_LABELS[g]}・連続出場${STINT_LABELS[sIdx]}のとき ${fmt(ft.grid3[g][sIdx])}`)
     }
+    // 年齢別（シーズン開始時の年齢。生年月日は data/viz/player-ages.json）
+    const dob = read<Record<string, string | null>>('player-ages.json')
+    if (dob) {
+      const ageAt = (season: string, pid: string) => {
+        const d = dob[pid]
+        return d ? (Date.parse(`${season.slice(0, 4)}-10-01`) - Date.parse(d)) / (365.25 * 86_400_000) : null
+      }
+      for (const [lo, hi, label] of [[0, 24, '23歳以下'], [24, 28, '24〜27歳'], [28, 32, '28〜31歳'], [32, 99, '32歳以上']] as const) {
+        const t = fatigueTable(fatigueFiles, (season, pid) => {
+          const a = ageAt(season, pid)
+          return a !== null && a >= lo && a < hi
+        })
+        lines.push(`${head} 3P・${label}（シーズン開始時）: その試合の出場時間 24〜36分 ${fmt(t.byGame['3'][2])} / 36分以上 ${fmt(t.byGame['3'][3])}`)
+      }
+    }
   }
 
   // 出場時間と欠場（次の試合を欠場した割合。ケガ・休養を含む）

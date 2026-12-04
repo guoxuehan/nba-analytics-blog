@@ -15,7 +15,8 @@ export type FatigueCell = { n: number; made: number; expected: number }
 export const rateOf = (c: FatigueCell) => (c.n ? (100 * c.made) / c.n : 0)
 export const diffOf = (c: FatigueCell) => (c.n ? (100 * (c.made - c.expected)) / c.n : 0)
 
-export function fatigueTable(files: FatigueFile[]) {
+/** include: 数える選手を絞る（シーズン・選手ID ごと。年齢別の分析など） */
+export function fatigueTable(files: FatigueFile[], include?: (season: string, player: string) => boolean) {
   // 選手 × 距離（シーズンごと）のふだんの成功率
   const base = new Map<string, number[]>()
   type Row = { key: string; stint: number; game: number; dist: Dist; n: number; m: number }
@@ -23,6 +24,7 @@ export function fatigueTable(files: FatigueFile[]) {
   for (const f of files) {
     for (const [k, [n, m]] of Object.entries(f.cells)) {
       const [player, stint, game, dist] = k.split('|')
+      if (include && !include(f.season, player)) continue
       const bk = `${f.season}|${player}|${dist}`
       const b = base.get(bk) ?? [0, 0]
       b[0] += n
