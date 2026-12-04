@@ -16,6 +16,9 @@ export async function generateMetadata({
   return {
     title: `#${decoded}`,
     description: `「${decoded}」タグの記事一覧`,
+    // タグの一覧は記事が数本しかない薄いページが多く、Google が「クロール済み - インデックス未登録」にしていた。
+    // 検索には出さず、中の記事へのリンクはたどってもらう（選手・チームは専用ページが受け皿）
+    robots: { index: false, follow: true },
   }
 }
 
