@@ -16,6 +16,7 @@
  *   data/viz/fatigue.json        疲労とシュート: 選手の連続出場時間 × その試合の累計出場時間 × 距離ごとの試投・成功（選手別）
  *   data/viz/fatigue-summary.json 疲労とシュートの図用の表（今季と過去3シーズンをまとめたもの）
  *   data/viz/player-games.json   選手の出場時間: 試合ごとの各選手の出場分とチーム、試合日（長く出た次の試合を欠場しやすいか）
+ *   data/viz/cup-games.json      NBA Cup の試合: 試合ID → 注記（グループ・ラウンド）
  *   data/viz/shots.json          シュート: 距離ごと・コート上の位置（1フィート四方）ごとの試投数と成功数
  *
  * 使い方: npx tsx scripts/viz/fetch-play-by-play.ts
@@ -102,7 +103,7 @@ export type DecidedAt = Base & {
 }
 
 /** 試合の両チーム（ESPN の試合情報から。チームの ID は試合経過の team.id と同じ） */
-export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string }; date: string } | null
+export type GameTeams = { home: { id: string; abbr: string }; away: { id: string; abbr: string }; date: string; cup: string | null } | null
 
 type Dataset<T extends Base> = {
   file: string
@@ -756,7 +757,25 @@ const playerGames: Dataset<PlayerGames> = {
   },
 }
 
-const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees, fatigue, playerGames] as unknown as Dataset<Base>[]
+/**
+ * NBA Cup の試合: 試合ごとに、NBA Cup（旧インシーズン・トーナメント）の試合か（試合情報の注記）と、両チームの略称・日付を持つ。
+ * 点差の推移（margins）や選手の出場時間（player-games）と試合IDで突き合わせ、Cup の試合とそれ以外を比べる。
+ * cup: 試合ID → 注記（例: "Emirates NBA Cup - East Group A"）。Cup でない試合は入れない
+ */
+export type CupGames = Base & { cup: Record<string, string>; samples: string[] }
+const cupGames: Dataset<CupGames> = {
+  file: 'cup-games.json',
+  empty: (season) => ({ season, through: '', games: [], cup: {}, samples: [] }),
+  add: (data, id, _plays, game) => {
+    if (game?.cup) {
+      data.cup[id] = game.cup
+      if (data.samples.length < 5) data.samples.push(`${id} ${game.away.abbr}@${game.home.abbr} ${game.date}: ${game.cup}`)
+    }
+  },
+  summary: (d) => `${d.games.length}試合のうち NBA Cup ${Object.keys(d.cup).length}試合。見本: ${d.samples.join(' ‖ ')}`,
+}
+
+const DATASETS = [scoringClock, decidedAt, margins, shots, possessions, late3, teamThrees, fatigue, playerGames, cupGames] as unknown as Dataset<Base>[]
 
 // ─── main ──────────────────────────────────────────────────────────────
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
@@ -801,7 +820,10 @@ async function main() {
       const toTeam = (c?: Competitor) => (c ? { id: String(c.team?.id ?? c.id ?? ''), abbr: c.team?.abbreviation ?? '' } : null)
       const home = toTeam(side('home'))
       const away = toTeam(side('away'))
-      const teams: GameTeams = home?.id && away?.id ? { home, away, date: g.date } : null
+      // NBA Cup（旧インシーズン・トーナメント）の試合か: 試合情報の注記に「NBA Cup」「In-Season Tournament」があるか
+      const headerText = JSON.stringify(summary.header ?? {})
+      const cup = headerText.match(/"(?:headline|text|description|shortName|name)":"([^"]*(?:NBA Cup|In-Season Tournament)[^"]*)"/i)?.[1] ?? null
+      const teams: GameTeams = home?.id && away?.id ? { home, away, date: g.date, cup } : null
       const plays = summary.plays ?? []
       if (plays.length === 0) throw new Error('試合経過データがありません')
       for (const s of state) {
