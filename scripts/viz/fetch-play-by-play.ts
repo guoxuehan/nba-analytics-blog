@@ -799,9 +799,8 @@ async function main() {
     for (const e of sb.events ?? []) {
       // NBA Cup の試合: 日程の注記（notes の headline など）に「Cup」「In-Season」がある
       const evText = JSON.stringify(e)
-      const cup =
-        evText.match(/"(?:headline|text|description|shortName|name|abbreviation)":"([^"]*(?:NBA Cup|In-Season|IST\b)[^"]*)"/i)?.[1] ??
-        (/NBA Cup|In-Season Tournament/i.test(evText) ? 'NBA Cup' : null)
+      // 正式な注記（「NBA Cup - Group Play」など）だけ。試合の要約文に「NBA Cup」が出てくるものは除く
+      const cup = evText.match(/"headline":"((?:NBA Cup|NBA In-Season Tournament)(?: - (?:Group Play|Quarterfinals|Semifinals)| Championship))"/)?.[1] ?? null
       if (cup && cupLogged < 3) {
         cupLogged++
         console.log(`  🏆 Cup の見本: ${e.id} ${cup}`)
@@ -837,7 +836,7 @@ async function main() {
       const headerText = JSON.stringify(summary.header ?? {})
       const cup =
         g.cup ??
-        headerText.match(/"(?:headline|text|description|shortName|name)":"([^"]*(?:NBA Cup|In-Season Tournament)[^"]*)"/i)?.[1] ??
+        headerText.match(/"headline":"((?:NBA Cup|NBA In-Season Tournament)(?: - (?:Group Play|Quarterfinals|Semifinals)| Championship))"/)?.[1] ??
         null
       const teams: GameTeams = home?.id && away?.id ? { home, away, date: g.date, cup } : null
       const plays = summary.plays ?? []
