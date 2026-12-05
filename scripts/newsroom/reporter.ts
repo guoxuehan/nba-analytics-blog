@@ -38,6 +38,7 @@ import { ATTEMPT_BINS, PCT_BINS, TeamThreesFile, cellAt, threesTable } from '../
 import { TeamSeason, correlation, perGame, teamSeasons, threePct, winPct } from '../../lib/team-threes'
 import { DIST_LABELS, FatigueCell, FatigueFile, GAME_LABELS, STINT_LABELS, diffOf, fatigueTable, rateOf } from '../../lib/fatigue'
 import { AbsenceCell, MIN_BINS, PlayerGamesFile, REST_BINS, absenceTable, absentPct, expectedPct, longPct } from '../../lib/absence'
+import { CupFile, KIND_LABEL, MarginFile, PlayerGamesFileLite, cupComparison, mean, se as cupSe } from '../../lib/cup'
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
 
@@ -274,6 +275,23 @@ function buildDiscoverySheet(): string[] {
     REST_BINS.forEach((b, i) => lines.push(`${head} 次の試合が${b.label}（出場24分以上の選手）: 欠場 ${fmt(at.byRest[i])}`))
     for (const [mi, ri] of [[3, 0], [3, 2], [0, 0], [0, 2]] as const) {
       lines.push(`${head} 出場${MIN_BINS[mi].label}で、次の試合が${REST_BINS[ri].label}: 欠場 ${fmt(at.grid[mi][ri])}`)
+    }
+  }
+
+  // NBA Cup とそれ以外の試合（今季と過去のシーズン）
+  const cupSets = ['', '-2025-26-regular', '-2024-25-regular', '-2023-24-regular']
+    .map((suf) => ({ cup: read<CupFile>(`cup-games${suf}.json`), margins: read<MarginFile>(`margins${suf}.json`), players: read<PlayerGamesFileLite>(`player-games${suf}.json`) ?? undefined }))
+    .filter((x): x is { cup: CupFile; margins: MarginFile; players: PlayerGamesFileLite | undefined } => !!x.cup && !!x.margins && Object.keys(x.cup.cup).length > 0)
+  if (cupSets.length > 0) {
+    const c = cupComparison(cupSets)
+    const head = `[発見 NBA Cup ${c.seasons[0]}〜${c.seasons[c.seasons.length - 1]}]`
+    const f = (st: { n: number; sum: number; sq: number }, unit: string) => `${mean(st) >= 0 && unit === '点' ? '+' : ''}${mean(st).toFixed(1)}${unit}（±${cupSe(st).toFixed(1)}、${st.n}試合）`
+    for (const k of ['reg', 'group', 'ko'] as const) {
+      const g = c.games[k]
+      if (g.n === 0) continue
+      lines.push(`${head} ${KIND_LABEL[k]} ${g.n}試合: 接戦（最終点差5点以内か延長）${pct(g.close, g.n)} / 20点差以上 ${pct(g.big, g.n)} / 平均の最終点差 ${(g.margin / g.n).toFixed(1)}点`)
+      lines.push(`${head} ${KIND_LABEL[k]}: 第4Q開始時に15点以上リードしたチームの、第4Qでの点差の変化 ${f(c.lead15[k], '点')} / 20点以上リードのとき ${f(c.lead20[k], '点')}`)
+      lines.push(`${head} ${KIND_LABEL[k]}: 最終点差20点以上で勝ったチームの、出場時間上位5人の平均出場 ${f(c.starters[k], '分')}`)
     }
   }
 
