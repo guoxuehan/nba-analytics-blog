@@ -115,6 +115,15 @@ async function checkAliasRedirect(): Promise<string> {
 async function main() {
   const urls = await sitemapUrls()
   const articleUrls = urls.filter((u) => u.includes('/articles/'))
+  // SPEED_ONLY=1: 表示速度だけ測って表示する（URL 検査・提案・Issue はしない）
+  if (process.env.SPEED_ONLY === '1') {
+    for (const u of [SITE_URL, articleUrls[0], `${SITE_URL}/season`, `${SITE_URL}/nba`].filter(Boolean)) {
+      const line = await pagespeed(u!)
+      console.log(`⚡ ${line}`)
+      appendSummary(`- ${line}`)
+    }
+    return
+  }
   console.log(`🏗 SEOプロダクト担当: サイトマップ ${urls.length} URL（記事 ${articleUrls.length}）`)
 
   const inspected = await inspect(articleUrls.slice(0, INSPECT_LIMIT))
