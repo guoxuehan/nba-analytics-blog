@@ -12,6 +12,7 @@ const CATEGORY_META: Record<string, { label: string; description: string }> = {
   team_analysis:   { label: 'チーム分析', description: 'NBAチームの戦力・システム分析' },
   tactics:         { label: '戦術',       description: 'NBAの戦術・プレーセット解説' },
   data:            { label: 'データ',     description: 'NBAアドバンスドスタッツ・指標解説' },
+  nfl:             { label: 'NFL',        description: 'NFLのデータ分析。4thダウンの判断、逆転の条件、2点コンバージョンを、全プレーの記録から解く' },
 }
 
 // ─── メタデータ ───────────────────────────────────────────────

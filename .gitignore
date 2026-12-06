@@ -50,6 +50,7 @@ next-env.d.ts
 /data/*
 # 図版のデータは記事ページの描画に使うのでコミットする（他の取材データは毎日作り直す）
 !/data/viz/
+!/data/nfl/
 /logs/
 /articles-draft/needs-review/
 /articles-draft/x-posts/

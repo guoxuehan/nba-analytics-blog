@@ -13,7 +13,7 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 
 const DRAFT_DIR = path.resolve(process.cwd(), 'articles-draft')
 const SITE_URL = 'https://sports-academia.com'
-const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data']
+const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl']
 
 function ask(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })

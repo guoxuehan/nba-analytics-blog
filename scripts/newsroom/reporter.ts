@@ -39,8 +39,9 @@ import { TeamSeason, correlation, perGame, teamSeasons, threePct, winPct } from 
 import { DIST_LABELS, FatigueCell, FatigueFile, GAME_LABELS, STINT_LABELS, diffOf, fatigueTable, rateOf } from '../../lib/fatigue'
 import { AbsenceCell, MIN_BINS, PlayerGamesFile, REST_BINS, absenceTable, absentPct, expectedPct, longPct } from '../../lib/absence'
 import { CupFile, KIND_LABEL, MarginFile, PlayerGamesFileLite, cupComparison, mean, se as cupSe } from '../../lib/cup'
+import { NflSeasonFile, nflDiscoveryLines } from '../../lib/nfl'
 
-const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data'] as const
+const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl'] as const
 
 type Pitch = {
   kind: 'news' | 'evergreen'
@@ -381,6 +382,27 @@ function buildDataSheet(data: NBALatestData, standings: StandingsData | null): s
  * ファンの議論メモ（content/fan-questions.json、週1回 fan-questions.ts が作る）。直近10日以内のものだけ使う。
  * 問いの候補として渡すだけで、答えは取材データの行だけで出す（掲示板の主張や数字は使わない）
  */
+/**
+ * NFL の試験運用（2026-12〜）: 火曜・金曜（日本時間）だけ、NFL の取材データを渡して NFL 企画を1本出してもらう。
+ * NFL_DAY=1 で、ほかの曜日でも NFL の日にできる（手動の試し打ち用）
+ */
+function isNflDay(now = new Date()): boolean {
+  if (process.env.NFL_DAY === '1') return true
+  const jst = new Date(now.getTime() + 9 * 3600 * 1000)
+  return [2, 5].includes(jst.getUTCDay())
+}
+
+function nflSheet(): string[] {
+  const dir = path.resolve('data', 'nfl')
+  if (!fs.existsSync(dir)) return []
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => /^season-\d+\.json$/.test(f))
+    .sort()
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf-8')) as NflSeasonFile)
+  return nflDiscoveryLines(files)
+}
+
 function fanQuestionLines(): string[] {
   const file = path.resolve('content', 'fan-questions.json')
   if (!fs.existsSync(file)) return ['（なし）']
@@ -474,12 +496,16 @@ export async function run(): Promise<number[]> {
       : []),
   ]
 
-  const sheetLines = [...buildDataSheet(data, standings), ...buildDiscoverySheet()]
+  const nflDay = isNflDay()
+  const sheetLines = [...buildDataSheet(data, standings), ...buildDiscoverySheet(), ...(nflDay ? nflSheet() : [])]
   const sheet = new Set(sheetLines)
   const count = DAILY_ARTICLE_COUNT + 2
 
   const user = [
     `今日は ${todayJST()}（日本時間）。企画候補を ${count} 本出してほしい。`,
+    nflDay
+      ? '今日は NFL の日。候補のうち1本は category: nfl の NFL 企画にする（根拠は [発見 NFL …] の行だけ。NBA の行と混ぜない）。残りは NBA の企画。'
+      : 'category: nfl は使わない（NFL 企画は火曜・金曜だけ）。',
     '',
     '## 取材データ（引用できるのはこの行だけ）',
     sheetLines.length > 0 ? sheetLines.join('\n') : '（本日は試合データなし）',

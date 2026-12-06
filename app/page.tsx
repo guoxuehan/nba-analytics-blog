@@ -48,6 +48,7 @@ async function HomeContent() {
   const playerPosts  = posts.filter((p) => p.category === 'player_analysis')
   const tacticsPosts = posts.filter((p) => p.category === 'tactics')
   const dataPosts    = posts.filter((p) => p.category === 'data')
+  const nflPosts     = posts.filter((p) => p.category === 'nfl')
 
   return (
     <>
@@ -75,6 +76,10 @@ async function HomeContent() {
         posts={dataPosts.slice(0, 4)}
         layout="scroll"
       />
+
+      {nflPosts.length > 0 && (
+        <CategorySection title="NFL" href="/category/nfl" posts={nflPosts.slice(0, 4)} layout="scroll" />
+      )}
     </>
   )
 }

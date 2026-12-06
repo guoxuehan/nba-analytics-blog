@@ -12,6 +12,7 @@ const CATEGORIES = [
   { value: 'team_analysis',   label: 'チーム分析' },
   { value: 'tactics',         label: '戦術' },
   { value: 'data',            label: 'データ' },
+  { value: 'nfl',             label: 'NFL' },
 ] as const
 
 // slug 自動生成（ASCII 抽出 → フォールバックで timestamp）

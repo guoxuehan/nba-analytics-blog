@@ -21,7 +21,7 @@ const DRAFT_DIR = path.resolve(process.cwd(), 'articles-draft')
 const NEEDS_REVIEW_DIR = path.join(DRAFT_DIR, 'needs-review')
 const XPOSTS_DIR = path.join(DRAFT_DIR, 'x-posts')
 
-export const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data']
+export const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl']
 
 // quality-check.ts と同じ禁止ワード
 const BANNED_WORDS = [

@@ -9,7 +9,7 @@ import { PLAYERS } from '@/lib/players'
 // 自動公開した新しい記事が検索エンジンに伝わらない
 export const revalidate = 3600
 
-const CATEGORIES =['player_analysis', 'team_analysis', 'tactics', 'data']
+const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl']
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const posts = await getPublishedForSitemap(1000)

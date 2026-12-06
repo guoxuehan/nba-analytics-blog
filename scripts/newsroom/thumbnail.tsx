@@ -35,6 +35,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   team_analysis: 'TEAM ANALYSIS',
   tactics: 'TACTICS',
   data: 'DATA',
+  nfl: 'NFL',
 }
 
 /** 文中の数字（「48.0%」と「48%」は同じとみなす） */
@@ -114,12 +115,33 @@ function courtSvg(w: number, h: number): string {
 </svg>`
 }
 
+/** 背景の飾り: アメフトのフィールドの線（5ヤードごとの線とハッシュマーク。データではない） */
+function fieldSvg(w: number, h: number): string {
+  const lines: string[] = []
+  const n = 10
+  for (let i = 0; i <= n; i++) {
+    const y = ((h - 20) * i) / n + 10
+    lines.push(`<line x1="${(w * 0.04).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(w * 0.96).toFixed(1)}" y2="${y.toFixed(1)}"/>`)
+    if (i < n)
+      for (const x of [0.36, 0.64]) {
+        const yy = y + (h - 20) / n / 2
+        lines.push(`<line x1="${(w * x - 8).toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(w * x + 8).toFixed(1)}" y2="${yy.toFixed(1)}"/>`)
+      }
+  }
+  return `<svg class="court" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3">
+<rect x="${(w * 0.04).toFixed(1)}" y="10" width="${(w * 0.92).toFixed(1)}" height="${h - 20}"/>
+${lines.join('\n')}
+</svg>`
+}
+
+const bgSvg = (category: string, w: number, h: number) => (category === 'nfl' ? fieldSvg(w, h) : courtSvg(w, h))
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** 図のない記事の右側: コートの線の上に、タイトルの主役の数字を大きく置く */
 function titleCard(title: string, category: string): string {
   const hero = heroOf(title)
-  return `<div class="card">${courtSvg(640, 520)}<div class="hero-wrap">${
+  return `<div class="card">${bgSvg(category, 640, 520)}<div class="hero-wrap">${
     hero ? `<div class="hero" id="card-hero">${esc(hero)}</div>` : `<div class="hero hero-cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div>`
   }</div></div>`
 }
@@ -133,7 +155,7 @@ html, body { margin: 0; width: ${SQ}px; height: ${SQ}px; overflow: hidden; backg
 .court { position: absolute; left: 0; bottom: 0; color: #E9E9E9; }
 .hero { position: relative; font-weight: 800; color: #D32F2F; letter-spacing: -0.03em; text-align: center; line-height: 1.05; padding: 0 24px; }
 .cat { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.14em; color: #161616; }
-</style></head><body><div class="sq">${courtSvg(SQ, SQ - 14)}<div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div>
+</style></head><body><div class="sq">${bgSvg(category, SQ, SQ - 14)}<div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div>
 <div class="hero" id="hero">${esc(hero ?? CATEGORY_LABEL[category] ?? 'NBA')}</div></div></body></html>`
 }
 
@@ -165,7 +187,7 @@ html, body { margin: 0; width: ${HW}px; height: ${HH}px; overflow: hidden; backg
 </style></head><body><div class="box">${
     figure
       ? `<div class="fig article-prose">${figure}</div>`
-      : `${courtSvg(640, 540)}<div class="hero" id="hero">${esc(hero ?? CATEGORY_LABEL[category] ?? 'NBA')}</div>`
+      : `${bgSvg(category, 640, 540)}<div class="hero" id="hero">${esc(hero ?? CATEGORY_LABEL[category] ?? 'NBA')}</div>`
   }</div></body></html>`
 }
 
@@ -195,7 +217,7 @@ h1 { margin: 18px 0 0; font-size: 46px; line-height: 1.28; font-weight: 800; let
 .hero { font-size: 132px; font-weight: 800; color: #D32F2F; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
 .hero-cat { font-size: 64px; letter-spacing: 0.08em; color: #161616; }
 </style></head><body><div class="thumb">
-<div class="left"><div><div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div><h1>${esc(title)}</h1></div><div class="brand">NBA COURT VISION</div></div>
+<div class="left"><div><div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div><h1>${esc(title)}</h1></div><div class="brand">${category === 'nfl' ? 'SPORTS ACADEMIA' : 'NBA COURT VISION'}</div></div>
 <div class="right">${figure ? `<div class="fig article-prose">${figure}</div>` : titleCard(title, category)}</div>
 </div></body></html>`
 }

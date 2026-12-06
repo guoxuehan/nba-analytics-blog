@@ -282,6 +282,7 @@ const CATEGORY_JA: Record<string, string> = {
   team_analysis: 'チーム分析',
   tactics: '戦術',
   data: 'データ',
+  nfl: 'NFL',
 }
 
 /**

@@ -26,6 +26,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   team_analysis: 'チーム分析',
   tactics: '戦術',
   data: 'データ',
+  nfl: 'NFL',
 }
 
 type IssueRow = { number: number; title: string; state: string; createdAt: string; labels: { name: string }[] }
