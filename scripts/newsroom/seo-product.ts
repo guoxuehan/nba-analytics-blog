@@ -100,6 +100,8 @@ async function pagespeed(url: string): Promise<string> {
     const lcpEl = a['largest-contentful-paint-element']?.details?.items ?? []
     const node = lcpEl[0]?.items?.[0]?.node as { snippet?: string } | undefined
     const phases = (lcpEl[1]?.items ?? []).map((x) => `${x.phase} ${Math.round(Number(x.timing))}ms`).join('、')
+    if (process.env.SPEED_ONLY === '1')
+      for (const [k, x] of Object.entries(a)) if (/lcp|largest/i.test(k)) console.log(`  [${k}] ${JSON.stringify(x.details ?? null).slice(0, 1500)}`)
     const lcpInfo = node?.snippet ? ` / LCPの要素: ${node.snippet.slice(0, 160)}${phases ? `（${phases}）` : ''}` : ''
     return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / FCP ${v('first-contentful-paint')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${lcpInfo}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
   } catch (err) {
