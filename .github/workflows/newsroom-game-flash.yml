@@ -1,11 +1,13 @@
 name: "マーケ: 試合速報"
 
 # NBA の試合が終わった直後に、データ1つの短い投稿を SNS に出す（日本人選手の試合と、その日いちばんの試合）。
-# 米国の夜の試合は日本時間の昼前〜午後に終わるため、日本時間 10:40〜16:40 に毎時動く。
+# 米国の夜の試合は日本時間の昼前〜午後に終わる。GitHub の定期実行は間引かれることが多い（毎時の設定でも1日1〜3回）ため、
+# 開始の時刻を複数置き、どれか1つが動いたら、その日の試合が終わるか日本時間17時になるまで10分ごとに見続ける。
+# 後から動いた実行は、前の実行が終わるのを待ってから動き、投稿済みの記録を見て何もせずに終わる。
 # 投稿先は SNS 自動投稿と同じ（Bluesky / Buffer 経由の X）。どれも未設定なら何もしない。
 on:
   schedule:
-    - cron: '40 1-7 * * *' # 日本時間 10:40〜16:40
+    - cron: '20 1-5 * * *' # 日本時間 10:20〜14:20 のどれか（間引かれても、どれかが動けばよい）
   # 速報のスクリプトを変える PR では、投稿せずに直近の試合で文を作ってみる
   pull_request:
     paths:
@@ -33,7 +35,7 @@ permissions:
 jobs:
   flash:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355 # 見続けるため（ジョブの上限は6時間。スクリプトは340分で自分で終える。公開リポジトリなので Actions の時間は無料）
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
@@ -46,6 +48,7 @@ jobs:
       BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
       FLASH_DAILY_LIMIT: ${{ vars.FLASH_DAILY_LIMIT }}
       FLASH_DATE: ${{ inputs.date }}
+      FLASH_LOOP: ${{ github.event_name == 'schedule' && '1' || '' }}
       DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
