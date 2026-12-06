@@ -292,13 +292,14 @@ function usDateYesterdayJST(): string {
   return d.toISOString().slice(0, 10).replace(/-/g, '')
 }
 
-async function runDate(date: string) {
+/** 米国 date の試合を見て、速報を出す。その日の試合がすべて終わって、もう見る必要がなければ true */
+async function runDate(date: string): Promise<boolean> {
   const board = await getJson<Scoreboard>(`${ESPN}/scoreboard?dates=${date}`)
   const events = (board.events ?? []).filter((e) => e.season.type === 2 || e.season.type === 3)
   const summary = [`## ⚡ 試合速報（米国 ${date} の試合 ${events.length}件）`]
   if (events.length === 0) {
     console.log(`米国 ${date} の試合はありません`)
-    return
+    return true
   }
 
   const log = DRY_RUN ? null : todayLog()
@@ -341,7 +342,7 @@ async function runDate(date: string) {
   const channels = enabledChannels()
   if (channels.length === 0 && !DRY_RUN) {
     console.log('SNS の認証情報が未設定のため、速報はスキップします')
-    return
+    return true
   }
   let current = log
   for (const f of flashes) {
@@ -388,14 +389,48 @@ async function runDate(date: string) {
     done.add(f.key)
     remaining--
   }
-  if (summary.length === 1) summary.push('- 速報の対象なし')
-  appendSummary(summary.join('\n'))
+  if (summary.length > 1 || allDone) {
+    if (summary.length === 1) summary.push('- 速報の対象なし')
+    appendSummary(summary.join('\n'))
+  }
+  return allDone
 }
 
 async function main() {
   // FLASH_DATE はカンマ区切りで複数の日付を指定できる（DRY_RUN での確認用）
   const dates = (process.env.FLASH_DATE || usDateYesterdayJST()).split(',').map((d) => d.trim()).filter(Boolean)
-  for (const date of dates) await runDate(date)
+  if (process.env.FLASH_LOOP !== '1' || DRY_RUN) {
+    for (const date of dates) await runDate(date)
+    return
+  }
+  // FLASH_LOOP=1: GitHub の定期実行は混んでいると間引かれる（毎時の設定でも1日1〜3回しか動かないことがある）。
+  // そのため1回動いたら、その日の試合がすべて終わるか、日本時間 FLASH_UNTIL_JST 時になるまで、10分ごとに見続ける
+  const untilHour = parseInt(process.env.FLASH_UNTIL_JST || '17', 10)
+  const jstHour = () => new Date(Date.now() + 9 * 3600 * 1000).getUTCHours()
+  // GitHub のジョブは6時間で打ち切られるので、その前に自分で終える
+  const deadline = Date.now() + 340 * 60 * 1000
+  for (;;) {
+    let finished = true
+    for (const date of dates) {
+      try {
+        finished = (await runDate(date)) && finished
+      } catch (err) {
+        // ESPN の一時的なエラーで、見続けるのをやめない
+        console.warn(`  ⚠️  ${err instanceof Error ? err.message : err}`)
+        finished = false
+      }
+    }
+    if (finished) {
+      console.log('その日の試合はすべて終わりました')
+      return
+    }
+    if (jstHour() >= untilHour || Date.now() > deadline) {
+      console.log(`日本時間 ${untilHour} 時を過ぎた（または実行時間の上限が近い）ので終わります`)
+      return
+    }
+    console.log(`（${new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(11, 16)} JST）10分後にもう一度見ます`)
+    await new Promise((r) => setTimeout(r, 10 * 60 * 1000))
+  }
 }
 
 main().catch((err) => {
