@@ -241,6 +241,30 @@ async function bufferUploadImage(apiKey: string, organizationId: string, image: 
   return json.id
 }
 
+/**
+ * X への投稿の形: 1投稿目は図（記事のサムネイル）と結論の文だけ、記事のリンクは返信（2投稿目）に置く。
+ * X は外部リンクのある投稿をおすすめ欄で広げにくいため（2026-12）。AI で作った投稿であることも示す
+ */
+export function bufferThreadInput(text: string, url: string | undefined, channelId: string, assetId: string | null) {
+  const lead = url ? text.split(url).join('').replace(/\n{3,}/g, '\n\n').trim() : text
+  const assets = assetId ? [{ image: { id: assetId } }] : []
+  const thread = url
+    ? [
+        { text: lead, assets },
+        { text: `記事では、元のデータと図をくわしく見られます\n${url}`, assets: [] },
+      ]
+    : [{ text: lead, assets }]
+  return {
+    text: lead,
+    channelId,
+    schedulingType: 'automatic',
+    mode: 'shareNow',
+    aiAssisted: true,
+    assets,
+    metadata: { twitter: { thread, isAiGenerated: true } },
+  }
+}
+
 function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
   let target: { organizationId: string; channelId: string; name: string } | null = null
 
@@ -275,7 +299,9 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
   return {
     name: 'X',
     check: (text) => {
-      const w = xWeightedLength(text)
+      // 1投稿目はリンクを外した文、2投稿目はリンクの返信（短い）。長い方で判定する
+      const lead = text.replace(/https?:\/\/\S+/g, '').trim()
+      const w = xWeightedLength(lead)
       return w > X_MAX_WEIGHT ? `X の上限を超えています（${w}/${X_MAX_WEIGHT}）` : null
     },
     post: async (text, article) => {
@@ -298,15 +324,7 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
             ... on MutationError { message }
           }
         }`,
-        {
-          input: {
-            text,
-            channelId: t.channelId,
-            schedulingType: 'automatic',
-            mode: 'shareNow',
-            ...(assetId ? { assets: [{ image: { id: assetId } }] } : {}),
-          },
-        },
+        { input: bufferThreadInput(text, article.url, t.channelId, assetId) },
       )
       if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
       // 投稿されるまで待って、X の投稿の URL を得る（最大およそ1分）
@@ -372,6 +390,27 @@ async function main() {
         { org: org.id },
       )
       console.log(`組織 ${org.name}: ${channels.map((c) => `${c.service} @${c.name}（${c.id}${c.isQueuePaused ? '、一時停止中' : ''}）`).join(' / ') || 'チャンネルなし'}`)
+      // 投稿の形（図＋リンクは返信）が通るかを、下書きで確かめてすぐ消す（X には出ない）
+      const x = channels.find((c) => c.service === 'twitter' && (!process.env.BUFFER_CHANNEL_ID || c.id === process.env.BUFFER_CHANNEL_ID))
+      const sample = fs.readdirSync(path.join(process.cwd(), 'public', 'images', 'thumbnails')).filter((f) => /^[a-z0-9-]+\.jpg$/.test(f) && !f.endsWith('-sq.jpg')).sort().pop()
+      if (x && sample) {
+        const slug = sample.replace(/\.jpg$/, '')
+        const assetId = await bufferUploadImage(key, org.id, thumbnailOf(slug)!, sample)
+        const input = { ...bufferThreadInput(`（下書きのテスト）\nhttps://sports-academia.com/articles/${slug}`, `https://sports-academia.com/articles/${slug}`, x.id, assetId), saveToDraft: true }
+        const { createPost } = await bufferQuery<{ createPost: { post?: { id: string; status: string }; message?: string } }>(
+          key,
+          'mutation ($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }',
+          { input },
+        )
+        if (!createPost.post) throw new Error(`下書きのテストに失敗: ${createPost.message ?? '不明なエラー'}`)
+        console.log(`下書きのテスト: 作成 ${createPost.post.id}（${createPost.post.status}）。1投稿目に画像、返信に記事のリンク`)
+        const del = await bufferQuery<{ deletePost: { __typename: string } }>(
+          key,
+          'mutation ($id: PostId!) { deletePost(input: { id: $id }) { __typename } }',
+          { id: createPost.post.id },
+        )
+        console.log(`下書きのテスト: 削除 ${del.deletePost.__typename}`)
+      }
     }
     return
   }
