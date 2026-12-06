@@ -1,4 +1,4 @@
-# NBA COURT VISION
+# SPORTS ACADEMIA
 
 NBA分析メディア。選手分析・チーム分析・戦術・データの4カテゴリで記事を配信する。管理画面からMarkdown記事を作成・公開でき、ClaudeによるAI下書き生成機能を備える。
 

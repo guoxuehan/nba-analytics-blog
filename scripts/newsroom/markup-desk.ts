@@ -67,7 +67,7 @@ export async function markupDesk(meta: DraftMeta, body: string): Promise<MarkupR
     effort: 'low',
     maxTokens: 4000,
     system:
-      'あなたはNBA分析メディア「NBA COURT VISION」のSEOマークアップ担当だ。記事の中身は変えず、検索結果での見え方（タイトル・説明文・タグ・URL・見出し）だけを整える。' +
+      'あなたはスポーツ分析メディア「SPORTS ACADEMIA」（NBA の連載「COURT VISION」が中心。NFL は試験運用）のSEOマークアップ担当だ。記事の中身は変えず、検索結果での見え方（タイトル・説明文・タグ・URL・見出し）だけを整える。' +
       '本文にない数字・事実・主張は一切足さない。今のままで十分なものは、そのまま返す。釣りタイトルや検索語の詰め込みはしない。',
     user: [
       '次の記事のタイトル・説明文・タグ・slug・見出しを見直してほしい。',

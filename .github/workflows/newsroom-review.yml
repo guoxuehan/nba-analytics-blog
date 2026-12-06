@@ -77,7 +77,7 @@ jobs:
           # ライター（github-actions）が起動した校閲を受け付ける。既定ではボット起動の実行は拒否される
           allowed_bots: 'github-actions,github-actions[bot]'
           prompt: |
-            あなたは NBA COURT VISION の校閲デスクです。
+            あなたは SPORTS ACADEMIA の校閲デスクです。
             まず職務記述書 .claude/agents/copy-desk.md を読み、それに従って作業してください。
 
             - 対象の原稿: ${{ steps.find.outputs.file }}
@@ -112,7 +112,7 @@ jobs:
           # ライター（github-actions）が起動した校閲を受け付ける。既定ではボット起動の実行は拒否される
           allowed_bots: 'github-actions,github-actions[bot]'
           prompt: |
-            あなたは NBA COURT VISION の校閲デスクです。
+            あなたは SPORTS ACADEMIA の校閲デスクです。
             まず職務記述書 .claude/agents/copy-desk.md を読み、それに従って作業してください。
 
             - 対象の原稿: ${{ steps.find.outputs.file }}

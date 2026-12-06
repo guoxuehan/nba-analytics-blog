@@ -66,7 +66,7 @@ async function main() {
   const startTime = Date.now()
 
   log('═'.repeat(50))
-  log('  NBA COURT VISION 自動パイプライン')
+  log('  SPORTS ACADEMIA 自動パイプライン')
   log(`  開始: ${new Date().toISOString()}`)
   log('═'.repeat(50))
 

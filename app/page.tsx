@@ -106,7 +106,7 @@ export default function HomePage() {
         >
           {/* 狭い画面では句の切れ目で折り返す */}
           <span className="inline-block">戦略コンサル × 物理学PhD。</span>
-          <span className="inline-block">NBAを、仮説と数字で解く。</span>
+          <span className="inline-block">スポーツを、仮説と数字で解く。</span>
         </p>
       </div>
 

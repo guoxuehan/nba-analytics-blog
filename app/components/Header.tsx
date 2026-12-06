@@ -6,10 +6,7 @@ import { useTheme } from 'next-themes'
 
 const NAV_ITEMS = [
   { label: '最新記事', href: '/' },
-  { label: '選手分析', href: '/category/player_analysis' },
-  { label: 'チーム分析', href: '/category/team_analysis' },
-  { label: '戦術', href: '/category/tactics' },
-  { label: 'データ', href: '/category/data' },
+  { label: 'NBA', href: '/nba' },
   { label: 'NFL', href: '/category/nfl' },
   { label: '今季の数字', href: '/season' },
   { label: 'チーム', href: '/teams' },
@@ -148,7 +145,7 @@ export function Header() {
           className="font-heading text-xl font-bold uppercase text-text-primary hover:text-accent transition-colors duration-150 shrink-0"
           style={{ fontFamily: 'var(--font-logo)', letterSpacing: '0.1em' }}
         >
-          NBA COURT VISION
+          SPORTS ACADEMIA
         </Link>
 
         {/* デスクトップナビゲーション */}

@@ -127,7 +127,7 @@ async function fetchGa(token: string, propertyId: string, { days, top }: Options
     affiliateClicks: num(affiliate, 0),
     topPages: (pages.rows ?? []).map((r) => ({
       path: r.dimensionValues![0].value,
-      title: r.dimensionValues![1].value.replace(/\s*\|\s*NBA COURT VISION$/, ''),
+      title: r.dimensionValues![1].value.replace(/\s*\|\s*(?:NBA COURT VISION|SPORTS ACADEMIA)$/, ''),
       views: Number(r.metricValues[0].value),
     })),
   }

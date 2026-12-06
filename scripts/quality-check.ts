@@ -262,7 +262,7 @@ function main() {
     score >= 60 ? '⚠️  C' : '❌ D'
 
   console.log('\n' + '═'.repeat(62))
-  console.log('  NBA COURT VISION ─ 記事品質チェック')
+  console.log('  SPORTS ACADEMIA ─ 記事品質チェック')
   console.log('═'.repeat(62))
   console.log(`\nファイル : ${path.basename(filepath)}`)
   console.log(`タイトル : ${parsed.meta.title}`)

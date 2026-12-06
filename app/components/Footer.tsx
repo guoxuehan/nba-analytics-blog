@@ -44,10 +44,10 @@ export function Footer() {
               className="font-heading font-bold text-lg uppercase text-text-primary"
               style={{ fontFamily: 'var(--font-logo)', letterSpacing: '0.1em' }}
             >
-              NBA COURT VISION
+              SPORTS ACADEMIA
             </p>
             <p className="text-text-secondary text-sm mt-1">
-              NBAアナリティクス
+              Beyond the Box Score
             </p>
           </div>
 

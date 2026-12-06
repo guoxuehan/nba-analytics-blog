@@ -3,7 +3,7 @@ import { ContactForm } from './_components/ContactForm'
 
 export const metadata: Metadata = {
   title: 'お問い合わせ',
-  description: 'NBA COURT VISIONへのお問い合わせはこちらから。',
+  description: 'SPORTS ACADEMIAへのお問い合わせはこちらから。',
 }
 
 export default function ContactPage() {

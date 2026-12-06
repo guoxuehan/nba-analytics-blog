@@ -95,7 +95,7 @@ export async function addLinks(
   const { links } = await callJson<{ links: { anchor: string; slug: string; reason: string }[] }>({
     model: MODEL,
     system:
-      'あなたはNBA分析メディア「NBA COURT VISION」の編集者だ。記事の本文に、読者が次に読みたくなる自社の関連記事へのリンクを入れる。' +
+      'あなたはスポーツ分析メディア「SPORTS ACADEMIA」（NBA の連載「COURT VISION」が中心。NFL は試験運用）の編集者だ。記事の本文に、読者が次に読みたくなる自社の関連記事へのリンクを入れる。' +
       'リンクにするのは本文にすでにある語句だけで、文章は一字も変えない。読者にとって自然で役に立つときだけ入れ、無理に入れない（0本でもよい）。',
     user: [
       `次の記事の本文に、候補の中から関連記事へのリンクを最大${room}本選んでほしい。`,

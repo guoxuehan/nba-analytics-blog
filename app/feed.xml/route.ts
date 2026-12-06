@@ -5,7 +5,7 @@ import { SITE_URL } from '@/lib/constants'
 // 1時間ごとに作り直す（公開時刻をずらして予約した記事も、時刻を過ぎれば載る）
 export const revalidate = 3600
 
-const SITE_TITLE = 'NBA COURT VISION'
+const SITE_TITLE = 'SPORTS ACADEMIA'
 const SITE_DESCRIPTION = 'NBAの高度なアナリティクス、選手分析、戦術解説'
 
 function escapeXml(s: string): string {

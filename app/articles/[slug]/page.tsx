@@ -54,7 +54,7 @@ export async function generateMetadata({
       type: 'article',
       publishedTime: getPostDate(post),
       url: `${siteUrl}/articles/${post.slug}`,
-      siteName: 'NBA COURT VISION',
+      siteName: 'SPORTS ACADEMIA',
       images: [
         {
           // 図から作ったサムネイルがあればそれを、なければタイトル文字の画像を使う
@@ -126,13 +126,13 @@ export default async function ArticlePage({
     isAccessibleForFree: true,
     publisher: {
       '@type': 'Organization',
-      name: 'NBA COURT VISION',
+      name: 'SPORTS ACADEMIA',
       url: siteUrl,
       logo: { '@type': 'ImageObject', url: `${siteUrl}/icon.svg` },
     },
     author: {
       '@type': 'Organization',
-      name: 'NBA COURT VISION 編集部',
+      name: 'SPORTS ACADEMIA 編集部',
       url: `${siteUrl}/about`,
     },
     // 図から作ったサムネイルがあればそれを（OGP と同じ画像）
@@ -150,7 +150,7 @@ export default async function ArticlePage({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'NBA COURT VISION', item: siteUrl },
+      { '@type': 'ListItem', position: 1, name: 'SPORTS ACADEMIA', item: siteUrl },
       { '@type': 'ListItem', position: 2, name: getCategoryLabel(post.category), item: `${siteUrl}/category/${post.category}` },
       { '@type': 'ListItem', position: 3, name: post.title, item: articleUrl },
     ],
@@ -321,7 +321,7 @@ export default async function ArticlePage({
                 className="mt-6 text-text-secondary font-body leading-relaxed"
                 style={{ fontSize: '12px' }}
               >
-                この記事は、AIを活用したNBA COURT VISION編集部が作成し、数字を取材データと照合する校閲を経て公開しています。
+                この記事は、AIを活用したSPORTS ACADEMIA編集部が作成し、数字を取材データと照合する校閲を経て公開しています。
                 制作の流れは<Link href="/about" className="underline hover:text-text-primary">編集部について</Link>、
                 方針は<Link href="/editorial-policy" className="underline hover:text-text-primary">編集方針</Link>をご覧ください。
                 誤りにお気づきの際は<Link href="/contact" className="underline hover:text-text-primary">お問い合わせ</Link>からお知らせください。

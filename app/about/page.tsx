@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: '編集部について',
-  description: 'NBA COURT VISIONの編集部の体制と、記事ができるまでの流れを紹介します。',
+  description: 'SPORTS ACADEMIAの編集部の体制と、記事ができるまでの流れを紹介します。',
 }
 
 const DESKS = [
@@ -28,7 +28,7 @@ export default function AboutPage() {
 
         <div className="article-prose">
           <p>
-            NBA COURT VISIONは、日本のNBAファンに向けて、試合結果の要約ではなく「データと文脈で読み解く分析」を届けるメディアです。
+            SPORTS ACADEMIAは、日本のスポーツファンに向けて、試合結果の要約ではなく「データと文脈で読み解く分析」を届けるメディアです。NBA（連載「COURT VISION」）を中心に、2026年12月からNFLも扱っています。
           </p>
 
           <h2>AIを活用した編集部</h2>

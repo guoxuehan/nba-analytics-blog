@@ -11,7 +11,7 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
 
 const DRAFT_DIR = path.resolve(process.cwd(), 'articles-draft')
 
-const SYSTEM_PROMPT = `あなたはNBA分析メディア「NBA COURT VISION」の編集長です。
+const SYSTEM_PROMPT = `あなたはスポーツ分析メディア「SPORTS ACADEMIA」（NBA の連載「COURT VISION」が中心。NFL は試験運用）の編集長です。
 戦略コンサルタント兼PhDデータサイエンティストの視点で記事を作成してください。
 
 以下のフォーマットで出力すること（フォーマットを厳守）：

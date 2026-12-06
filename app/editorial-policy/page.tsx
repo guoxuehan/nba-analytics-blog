@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: '編集方針',
-  description: 'NBA COURT VISIONの編集方針、ファクトチェック、AIの利用、訂正についての方針です。',
+  description: 'SPORTS ACADEMIAの編集方針、ファクトチェック、AIの利用、訂正についての方針です。',
 }
 
 export default function EditorialPolicyPage() {

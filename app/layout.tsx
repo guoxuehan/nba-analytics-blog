@@ -37,21 +37,21 @@ const sourceSans = localFont({
 
 export const metadata: Metadata = {
   title: {
-    template: '%s | NBA COURT VISION',
-    default: 'NBA COURT VISION — NBAアナリティクス',
+    template: '%s | SPORTS ACADEMIA',
+    default: 'SPORTS ACADEMIA — NBA・NFLを仮説と数字で解く',
   },
-  description: 'NBAの高度なアナリティクス、選手分析、戦術解説',
+  description: 'NBA・NFLを、仮説と数字で解くスポーツ分析メディア。選手分析、戦術、試合の決まり方をデータで読み解く',
   openGraph: {
-    siteName: 'NBA COURT VISION',
-    title: 'NBA COURT VISION — NBAアナリティクス',
-    description: 'NBAの高度なアナリティクス、選手分析、戦術解説',
+    siteName: 'SPORTS ACADEMIA',
+    title: 'SPORTS ACADEMIA — NBA・NFLを仮説と数字で解く',
+    description: 'NBA・NFLを、仮説と数字で解くスポーツ分析メディア。選手分析、戦術、試合の決まり方をデータで読み解く',
     type: 'website',
     locale: 'ja_JP',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'NBA COURT VISION — NBAアナリティクス',
-    description: 'NBAの高度なアナリティクス、選手分析、戦術解説',
+    title: 'SPORTS ACADEMIA — NBA・NFLを仮説と数字で解く',
+    description: 'NBA・NFLを、仮説と数字で解くスポーツ分析メディア。選手分析、戦術、試合の決まり方をデータで読み解く',
   },
   // RSS リーダーやブラウザがフィードを見つけられるようにする
   alternates: {

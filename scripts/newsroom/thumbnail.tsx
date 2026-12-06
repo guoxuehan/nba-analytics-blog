@@ -217,7 +217,7 @@ h1 { margin: 18px 0 0; font-size: 46px; line-height: 1.28; font-weight: 800; let
 .hero { font-size: 132px; font-weight: 800; color: #D32F2F; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
 .hero-cat { font-size: 64px; letter-spacing: 0.08em; color: #161616; }
 </style></head><body><div class="thumb">
-<div class="left"><div><div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div><h1>${esc(title)}</h1></div><div class="brand">${category === 'nfl' ? 'SPORTS ACADEMIA' : 'NBA COURT VISION'}</div></div>
+<div class="left"><div><div class="cat">${esc(CATEGORY_LABEL[category] ?? 'NBA')}</div><h1>${esc(title)}</h1></div><div class="brand">SPORTS ACADEMIA</div></div>
 <div class="right">${figure ? `<div class="fig article-prose">${figure}</div>` : titleCard(title, category)}</div>
 </div></body></html>`
 }
