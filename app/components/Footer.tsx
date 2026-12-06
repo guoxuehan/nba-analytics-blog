@@ -2,10 +2,10 @@ import Link from 'next/link'
 
 const NAV_ITEMS = [
   { label: '最新記事', href: '/' },
-  { label: '選手分析', href: '/category/player_analysis' },
-  { label: 'チーム分析', href: '/category/team_analysis' },
-  { label: '戦術', href: '/category/tactics' },
-  { label: 'データ', href: '/category/data' },
+  { label: 'NBA 選手分析', href: '/category/player_analysis' },
+  { label: 'NBA チーム分析', href: '/category/team_analysis' },
+  { label: 'NBA 戦術', href: '/category/tactics' },
+  { label: 'NBA データ', href: '/category/data' },
   { label: 'NFL', href: '/category/nfl' },
 ]
 

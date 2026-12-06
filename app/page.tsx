@@ -58,21 +58,21 @@ async function HomeContent() {
       <ArticleGrid posts={gridPosts} title="LATEST ARTICLES" />
 
       <CategorySection
-        title="選手分析"
+        title="NBA 選手分析"
         href="/category/player_analysis"
         posts={playerPosts.slice(0, 4)}
         layout="grid"
       />
 
       <CategorySection
-        title="戦術"
+        title="NBA 戦術"
         href="/category/tactics"
         posts={tacticsPosts.slice(0, 4)}
         layout="scroll"
       />
 
       <CategorySection
-        title="データ"
+        title="NBA データ"
         href="/category/data"
         posts={dataPosts.slice(0, 4)}
         layout="scroll"

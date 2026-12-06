@@ -11,10 +11,10 @@ type CategoryConfig = {
 }
 
 const CATEGORY_CONFIG: Record<string, CategoryConfig> = {
-  player_analysis: { bgFrom: '#1c0000', bgTo: '#4d0a0a', accent: '#e53e3e', label: 'PLAYER ANALYSIS' },
-  team_analysis:   { bgFrom: '#0a1628', bgTo: '#153455', accent: '#3182ce', label: 'TEAM ANALYSIS' },
-  tactics:         { bgFrom: '#0a150a', bgTo: '#172b17', accent: '#38a169', label: 'TACTICS' },
-  data:            { bgFrom: '#090912', bgTo: '#191930', accent: '#805ad5', label: 'DATA' },
+  player_analysis: { bgFrom: '#1c0000', bgTo: '#4d0a0a', accent: '#e53e3e', label: 'NBA PLAYER ANALYSIS' },
+  team_analysis:   { bgFrom: '#0a1628', bgTo: '#153455', accent: '#3182ce', label: 'NBA TEAM ANALYSIS' },
+  tactics:         { bgFrom: '#0a150a', bgTo: '#172b17', accent: '#38a169', label: 'NBA TACTICS' },
+  data:            { bgFrom: '#090912', bgTo: '#191930', accent: '#805ad5', label: 'NBA DATA' },
   nfl:             { bgFrom: '#0d1a0d', bgTo: '#3a2a12', accent: '#dd8a1e', label: 'NFL' },
 }
 

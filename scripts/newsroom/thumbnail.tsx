@@ -31,10 +31,10 @@ const HW = 900
 const HH = 560
 
 const CATEGORY_LABEL: Record<string, string> = {
-  player_analysis: 'PLAYER ANALYSIS',
-  team_analysis: 'TEAM ANALYSIS',
-  tactics: 'TACTICS',
-  data: 'DATA',
+  player_analysis: 'NBA PLAYER ANALYSIS',
+  team_analysis: 'NBA TEAM ANALYSIS',
+  tactics: 'NBA TACTICS',
+  data: 'NBA DATA',
   nfl: 'NFL',
 }
 

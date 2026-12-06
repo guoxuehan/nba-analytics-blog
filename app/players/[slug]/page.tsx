@@ -58,7 +58,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ slug: s
       <header className="border-b border-border">
         <div className="container-content py-8 md:py-10">
           <Link href="/players" className="text-text-secondary hover:text-text-primary font-body" style={{ fontSize: '12px' }}>
-            ← 選手一覧
+            ← NBA 選手一覧
           </Link>
           <h1
             className="font-heading font-bold text-text-primary mt-3"
