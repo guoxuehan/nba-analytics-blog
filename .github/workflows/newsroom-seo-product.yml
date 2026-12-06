@@ -15,6 +15,10 @@ on:
         description: 'URL 検査する記事の本数（既定60。全部なら200）'
         required: false
         default: '60'
+      speed_only:
+        description: '表示速度（PageSpeed）だけ測る（URL 検査・提案・Issue はしない）'
+        type: boolean
+        default: false
 
 concurrency:
   group: newsroom-seo-product
@@ -32,6 +36,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
       INSPECT_LIMIT: ${{ inputs.inspect_limit || '60' }}
+      SPEED_ONLY: ${{ inputs.speed_only && '1' || '' }}
       # サブスク（Claude Code 経由）で動かす。トークンがなければ API キーで動く
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
