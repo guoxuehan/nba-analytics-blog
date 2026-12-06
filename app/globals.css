@@ -179,7 +179,7 @@ body {
 .article-prose h2 {
   font-family: var(--font-body);
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -471,7 +471,7 @@ body {
   display: block;
   font-family: var(--font-body);
   font-size: 1.625rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--viz-ink);
@@ -666,7 +666,7 @@ body {
 .viz-clock-hero {
   font-family: var(--font-body);
   font-size: 56px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   fill: var(--viz-1);
 }
