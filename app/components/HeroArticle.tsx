@@ -50,7 +50,7 @@ export function HeroArticle({ post }: Props) {
             style={{ top: '4%', bottom: '44%' }}
             aria-hidden="true"
           >
-            <Image src={visual} alt="" fill priority className="object-contain" sizes="(max-width: 768px) 100vw, 1200px" />
+            <Image src={visual} alt="" fill loading="eager" fetchPriority="high" className="object-contain" sizes="(max-width: 768px) 100vw, 1200px" />
           </div>
         )}
 

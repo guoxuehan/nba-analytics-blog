@@ -54,7 +54,7 @@ export default async function NbaPage() {
           ))}
         </nav>
       </div>
-      <ArticleGrid posts={posts} title="NBA の記事" />
+      <ArticleGrid posts={posts} title="NBA の記事" eager />
     </div>
   )
 }

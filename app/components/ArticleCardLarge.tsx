@@ -2,9 +2,10 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { type Post, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
 
-type Props = { post: Post }
+/** eager: 最初の画面に入るカード。画像を遅延読み込みにせず、優先して読む（LCP の対象になるため） */
+type Props = { post: Post; eager?: boolean }
 
-export function ArticleCardLarge({ post }: Props) {
+export function ArticleCardLarge({ post, eager = false }: Props) {
   const accent = getCategoryAccent(post.category)
 
   return (
@@ -23,6 +24,7 @@ export function ArticleCardLarge({ post }: Props) {
               fill
               className="object-cover transition-transform duration-[500ms] ease-out group-hover:scale-[1.03]"
               sizes="(max-width: 768px) 100vw, 50vw"
+              {...(eager ? { loading: 'eager' as const, fetchPriority: 'high' as const } : {})}
             />
           </div>
         )}

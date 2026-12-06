@@ -53,7 +53,7 @@ export default async function TagPage({
           <p className="text-text-secondary text-sm py-16 text-center">記事がありません</p>
         </div>
       ) : (
-        <ArticleGrid posts={posts} title={`#${decoded}`} />
+        <ArticleGrid posts={posts} title={`#${decoded}`} eager />
       )}
     </div>
   )
