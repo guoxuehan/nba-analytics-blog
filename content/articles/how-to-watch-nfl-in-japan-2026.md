@@ -1,7 +1,7 @@
 ---
 title: 日本でNFLを見る方法2026　全試合はDAZNのGame Pass
 slug: how-to-watch-nfl-in-japan-2026
-category: data
+category: nfl
 tags: NFL, NFL Game Pass, DAZN, 視聴方法, スーパーボウル, 2026シーズン
 excerpt: 2026シーズンのNFLは、DAZN Standardでは見られない。全試合を見るならDAZNの「NFL Game Pass」で、DAZN未契約でも単体で買える。レギュラーシーズンは毎週1試合が無料配信される。Amazon Prime Videoでは配信されない。
 issue: 270
