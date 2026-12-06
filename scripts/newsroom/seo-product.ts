@@ -12,7 +12,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { MODEL, logUsageSummary } from '../auto-generate'
 import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, gh, ghJson, loadPersona, readArticle, todayJST } from './_lib'
-import { ServiceAccount, getAccessToken } from './analytics'
+import { ServiceAccount, WebVitalsSummary, fetchWebVitals, getAccessToken } from './analytics'
 
 const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
 
@@ -83,7 +83,10 @@ async function pagespeed(url: string): Promise<string> {
     const key = process.env.PAGESPEED_API_KEY ? `&key=${process.env.PAGESPEED_API_KEY}` : ''
     const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance${key}`)
     if (!res.ok) return `${url}: 測定できず（${res.status}）`
+    type Field = { metrics?: Record<string, { percentile?: number; category?: string }>; overall_category?: string }
     const j = (await res.json()) as {
+      loadingExperience?: Field
+      originLoadingExperience?: Field
       lighthouseResult?: {
         categories?: { performance?: { score?: number } }
         audits?: Record<string, { displayValue?: string; title?: string; score?: number | null; details?: { items?: { items?: Record<string, unknown>[] }[] } }>
@@ -102,10 +105,32 @@ async function pagespeed(url: string): Promise<string> {
     const node = bd.find((x) => x.type === 'node')
     const lazy = (node?.snippet ?? '').includes('loading="lazy"')
     const lcpInfo = node ? ` / LCPの要素: ${(node.snippet ?? '').match(/^<\w+/)?.[0] ?? ''}>「${(node.nodeLabel ?? '').slice(0, 40)}」${lazy ? '（遅延読み込み）' : ''}${parts ? `（${parts}）` : ''}` : ''
-    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / FCP ${v('first-contentful-paint')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${lcpInfo}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
+    // 実際の読者の数字（Chrome の利用統計・過去28日の75パーセンタイル）。Google の順位に効くのはこちら。読者が少ないと出ない
+    const field = (f: Field | undefined, label: string) => {
+      const m = f?.metrics
+      if (!m?.LARGEST_CONTENTFUL_PAINT_MS) return ''
+      const lcp = m.LARGEST_CONTENTFUL_PAINT_MS
+      const inp = m.INTERACTION_TO_NEXT_PAINT
+      const cls = m.CUMULATIVE_LAYOUT_SHIFT_SCORE
+      return `${label}: LCP ${((lcp.percentile ?? 0) / 1000).toFixed(1)}秒（${lcp.category}）${inp ? ` / INP ${inp.percentile}ms（${inp.category}）` : ''}${cls ? ` / CLS ${((cls.percentile ?? 0) / 100).toFixed(2)}（${cls.category}）` : ''}`
+    }
+    const real = [field(j.loadingExperience, 'このページ'), field(j.originLoadingExperience, 'サイト全体')].filter(Boolean).join('、')
+    const realInfo = ` / 実際の読者: ${real || 'データなし（読者が少ない）'}`
+    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / FCP ${v('first-contentful-paint')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${realInfo}${lcpInfo}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
   } catch (err) {
     return `${url}: 測定できず（${err instanceof Error ? err.message : err}）`
   }
+}
+
+/** 読者の実際の表示速度（GA4 に送っている cwv_* イベント）を1行にする */
+function webVitalsLine(v: WebVitalsSummary | null): string {
+  if (!v) return '読者の実際の表示速度（GA4・過去28日）: 取得できず'
+  if (v.every((x) => x.n === 0)) return '読者の実際の表示速度（GA4・過去28日）: まだデータなし'
+  const unit = (m: string, avg: number) => (m === 'CLS' ? (avg / 1000).toFixed(2) : m === 'LCP' ? `${(avg / 1000).toFixed(1)}秒` : `${Math.round(avg)}ms`)
+  return `読者の実際の表示速度（GA4・過去28日）: ${v
+    .filter((x) => x.n > 0)
+    .map((x) => `${x.metric} 良好 ${Math.round((x.good / x.n) * 100)}%・要改善 ${Math.round((x.ni / x.n) * 100)}%・不良 ${Math.round((x.poor / x.n) * 100)}%（${x.n}回、平均 ${unit(x.metric, x.avg)}）`)
+    .join(' / ')}。Google の基準では、LCP の「良好」が75%以上なら合格`
 }
 
 /** 別アドレス（vercel.app）から本来のアドレスへ、恒久的に移しているか（Google が vercel.app を正規に選ばないように） */
@@ -131,6 +156,9 @@ async function main() {
       console.log(`⚡ ${line}`)
       appendSummary(`- ${line}`)
     }
+    const line = webVitalsLine(await fetchWebVitals(28))
+    console.log(`👥 ${line}`)
+    appendSummary(`- ${line}`)
     return
   }
   console.log(`🏗 SEOプロダクト担当: サイトマップ ${urls.length} URL（記事 ${articleUrls.length}）`)
@@ -145,6 +173,7 @@ async function main() {
   const graph = linkGraph()
   const sampleArticle = articleUrls[0]
   const speed = await Promise.all([SITE_URL, sampleArticle, `${SITE_URL}/season`].filter(Boolean).map((u) => pagespeed(u!)))
+  const vitals = webVitalsLine(await fetchWebVitals(28))
 
   const facts = [
     `## サイトマップ\n- URL ${urls.length}（記事 ${articleUrls.length}、そのほか ${urls.length - articleUrls.length}）`,
@@ -167,6 +196,8 @@ async function main() {
     `- いちばんリンクされている記事: ${graph.top.map(([s, n]) => `${s}（${n}）`).join(' / ')}`,
     `## 表示速度（PageSpeed Insights・スマホ）`,
     ...speed.map((s) => `- ${s}`),
+    `- ${vitals}`,
+    `- 注: PageSpeed のスコアは測るたびに30点ほどぶれる推定値。判断は読者の実際の数字（GA4・Chrome の利用統計）を優先する。2026-12 に「本文だけ端末のフォントにする」案を保留した（読者の LCP の良好が75%未満なら実施）`,
     `## 構造化データ・メタ情報（実装済み）`,
     '- 記事: NewsArticle（画像は図のサムネイル）、パンくず（トップ › カテゴリ › 記事）、見出しの id と目次（見出し3つ以上）、max-image-preview: large、サイトマップの更新日時',
     '- 正規URL（実装済み）: 記事・チーム・選手のページは、自分自身の https://sports-academia.com/... を rel=canonical で出している。vercel.app など別アドレスへのアクセスは 308 で sports-academia.com に移す（上の「別アドレスからの移動」で毎月確かめている）。Google が別アドレスを正規に選んでいるのは、移す前にクロールした記録が残っているため。直すのは Search Console の「修正を検証」で、コードの変更は要らない',

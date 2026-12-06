@@ -242,6 +242,42 @@ export async function fetchArticleStats(days = 28): Promise<ArticleStats | null>
   }
 }
 
+// ─── 実際の読者の表示速度（app/components/WebVitals.tsx が送る cwv_* イベント） ─────────
+export type WebVitalsSummary = { metric: 'LCP' | 'INP' | 'CLS'; n: number; good: number; ni: number; poor: number; avg: number }[]
+
+/** GA4 から、読者の LCP・INP・CLS の評価の内訳と平均を取る。認証情報がない・失敗したときは null */
+export async function fetchWebVitals(days = 28): Promise<WebVitalsSummary | null> {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+  const propertyId = process.env.GA4_PROPERTY_ID
+  if (!raw || !propertyId) return null
+  try {
+    const token = await getAccessToken(JSON.parse(raw) as ServiceAccount)
+    const r = await googlePost<GaReport>(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, token, {
+      dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
+      dimensions: [{ name: 'eventName' }],
+      metrics: [{ name: 'eventCount' }, { name: 'eventValue' }],
+      dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { matchType: 'BEGINS_WITH', value: 'cwv_' } } },
+      limit: 50,
+    })
+    const out: WebVitalsSummary = (['LCP', 'INP', 'CLS'] as const).map((metric) => ({ metric, n: 0, good: 0, ni: 0, poor: 0, avg: 0 }))
+    const sum = new Map<string, number>()
+    for (const row of r.rows ?? []) {
+      const [, m, rating] = row.dimensionValues![0].value.split('_')
+      const o = out.find((x) => x.metric === m?.toUpperCase())
+      if (!o || !(rating === 'good' || rating === 'ni' || rating === 'poor')) continue
+      const n = Number(row.metricValues[0].value)
+      o.n += n
+      o[rating] += n
+      sum.set(o.metric, (sum.get(o.metric) ?? 0) + Number(row.metricValues[1].value))
+    }
+    for (const o of out) o.avg = o.n ? (sum.get(o.metric) ?? 0) / o.n : 0
+    return out
+  } catch (err) {
+    console.warn(`⚠️  GA4（表示速度）: ${err instanceof Error ? err.message : err}`)
+    return null
+  }
+}
+
 // ─── 検索の数字（記事 × 検索語）。SEO担当用 ─────────────────────────────
 export type SearchRow = { page: string; query: string; clicks: number; impressions: number; ctr: number; position: number }
 

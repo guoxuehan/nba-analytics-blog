@@ -5,6 +5,7 @@ import { Providers } from './providers'
 import { Header } from './components/Header'
 import { Footer } from './components/Footer'
 import { PageTransition } from './components/PageTransition'
+import { WebVitals } from './components/WebVitals'
 // 日本語と本文: LINE Seed JP（npm の @fontsource で同梱。日本語は文字の範囲ごとに分割され、使う分だけ読み込まれる）
 // 太さは 400 と 700 だけ。800 も読むと日本語フォントだけで約1.2MBになり、スマホの表示が遅くなるため
 import '@fontsource/line-seed-jp/400.css'
@@ -89,6 +90,7 @@ export default function RootLayout({
         </Providers>
         {process.env.NEXT_PUBLIC_GA_ID && (
           <>
+            <WebVitals />
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`}
               strategy="afterInteractive"
