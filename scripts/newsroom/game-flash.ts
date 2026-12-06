@@ -10,7 +10,7 @@
  * - 記事のリンクは付けない（速報は X のおすすめ欄に乗ることを優先する）
  * - 投稿した試合は、その日の記録 Issue「[試合速報] YYYY-MM-DD」（ラベル: マーケ:試合速報）に残し、二重に投稿しない
  * - DRY_RUN=1 なら投稿せずに表示だけする。FLASH_DATE=YYYYMMDD（カンマ区切りで複数）で、米国の日付の試合を指定できる（確認用）
- * - このスクリプトを変える PR では、直近3日の試合で DRY_RUN が自動で走る（ESPN は手元の環境から読めないため）
+ * - このスクリプトを変える PR では、直近7日の試合で DRY_RUN が自動で走る（ESPN は手元の環境から読めないため）
  *
  * 使い方: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts
  */
@@ -20,7 +20,7 @@ import { LABELS, appendSummary, closeOlderIssues, commentIssue, createIssue, ens
 import { enabledChannels, xWeightedLength } from './social'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
-const DAILY_LIMIT = Math.max(0, parseInt(process.env.FLASH_DAILY_LIMIT ?? '3', 10))
+const DAILY_LIMIT = Math.max(0, parseInt(process.env.FLASH_DAILY_LIMIT || '3', 10) || 0)
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
 const HEADERS = {
   'User-Agent':

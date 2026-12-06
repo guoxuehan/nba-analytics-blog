@@ -57,9 +57,9 @@ jobs:
 
       - run: npm ci
 
-      - name: PR では直近3日の試合で確かめる
+      - name: PR では直近7日の試合で確かめる
         if: github.event_name == 'pull_request'
-        run: echo "FLASH_DATE=$(for i in 3 2 1; do TZ=Asia/Tokyo date -d "-$i day" +%Y%m%d; done | paste -sd,)" >> "$GITHUB_ENV"
+        run: echo "FLASH_DATE=$(for i in 7 6 5 4 3 2 1; do TZ=Asia/Tokyo date -d "-$i day" +%Y%m%d; done | paste -sd,)" >> "$GITHUB_ENV"
 
       - name: ⚡ 試合速報
         run: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts
