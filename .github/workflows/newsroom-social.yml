@@ -1,7 +1,7 @@
 name: "マーケ: SNS 自動投稿"
 
 # 毎時、公開時刻を過ぎた記事の配信Issueから SNS に投稿する。
-# 投稿先は認証情報が設定されているものだけ（Bluesky: 無料 / X: 従量課金）。どれも未設定なら何もしない。
+# 投稿先は認証情報が設定されているものだけ（Bluesky: 無料 / X: Buffer 経由なら無料、直接なら従量課金）。どれも未設定なら何もしない。
 on:
   schedule:
     - cron: '10 * * * *' # 毎時10分
@@ -9,6 +9,10 @@ on:
     inputs:
       dry_run:
         description: '投稿せずに、投稿される文と文字数（X換算）だけ表示する'
+        type: boolean
+        default: false
+      buffer_check:
+        description: 'Buffer のキーと、つながっている X のアカウントを確かめるだけ（投稿しない）'
         type: boolean
         default: false
 
@@ -34,13 +38,16 @@ jobs:
       X_API_SECRET: ${{ secrets.X_API_SECRET }}
       X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
       X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+      BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+      BUFFER_CHECK: ${{ inputs.buffer_check && '1' || '' }}
       SOCIAL_DAILY_POST_LIMIT: ${{ vars.SOCIAL_DAILY_POST_LIMIT }}
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
     steps:
       - name: 投稿先が未設定なら終了
         id: gate
         run: |
-          if { [ -z "$BLUESKY_HANDLE" ] || [ -z "$BLUESKY_APP_PASSWORD" ]; } && [ -z "$X_API_KEY" ]; then
+          if { [ -z "$BLUESKY_HANDLE" ] || [ -z "$BLUESKY_APP_PASSWORD" ]; } && [ -z "$X_API_KEY" ] && [ -z "$BUFFER_API_KEY" ]; then
             echo "SNS の認証情報が未設定のため、スキップします"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
@@ -64,7 +71,7 @@ jobs:
 
       # 新しい記事の告知を投稿した（＝記事が公開された）ら、Google にサイトマップを送り直して早く見に来てもらう（SEO点検 #206）
       - name: 🗺 サイトマップを Google に送り直す
-        if: steps.gate.outputs.skip != 'true' && steps.post.outputs.posted_new != '' && steps.post.outputs.posted_new != '0' && !inputs.dry_run
+        if: steps.gate.outputs.skip != 'true' && steps.post.outputs.posted_new != '' && steps.post.outputs.posted_new != '0' && !inputs.dry_run && !inputs.buffer_check
         continue-on-error: true
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
