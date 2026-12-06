@@ -11,7 +11,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { MODEL, logUsageSummary } from '../auto-generate'
-import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, loadPersona, readArticle, todayJST } from './_lib'
+import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, gh, ghJson, loadPersona, readArticle, todayJST } from './_lib'
 import { ServiceAccount, getAccessToken } from './analytics'
 
 const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
@@ -160,8 +160,11 @@ async function main() {
     ...speed.map((s) => `- ${s}`),
     `## 構造化データ・メタ情報（実装済み）`,
     '- 記事: NewsArticle（画像は図のサムネイル）、パンくず（トップ › カテゴリ › 記事）、見出しの id と目次（見出し3つ以上）、max-image-preview: large、サイトマップの更新日時',
-    '- 記事ページの内部リンク（実装済み）: 本文の下に同じカテゴリの新しい記事4本（関連記事）、サイドバーに新着5本。どちらも新しい順で、タグの一致は見ていない',
-    '- 本文中の関連記事へのリンクは、入稿時にリンク担当が0〜2本入れている（過去の記事には後から入らない）',
+    '- 正規URL（実装済み）: 記事・チーム・選手のページは、自分自身の https://sports-academia.com/... を rel=canonical で出している。vercel.app など別アドレスへのアクセスは 308 で sports-academia.com に移す（上の「別アドレスからの移動」で毎月確かめている）。Google が別アドレスを正規に選んでいるのは、移す前にクロールした記録が残っているため。直すのは Search Console の「修正を検証」で、コードの変更は要らない',
+    '- 記事ページの内部リンク（実装済み）: 本文の下の関連記事4本は、共通のタグ（1つ3点）と同じカテゴリ（1点）の点数が高い順（同点なら新しい順）。サイドバーは新着5本',
+    '- 本文中の関連記事へのリンク（実装済み）: 入稿時にリンク担当が0〜2本入れる。過去の孤立した記事には、手動の「孤立した記事へのリンク」ワークフローで、関連の強い記事の本文から1本ずつ入れている',
+    '- そのほか実装済み: タグの一覧ページは noindex, follow / robots.txt は記事のタイトル画像（/api/og）を許可 / 新しい記事の告知を投稿したら Search Console にサイトマップを送り直す / トップに WebSite 構造化データ（サイト名 SPORTS ACADEMIA）/ 同じ問いの記事は1本に統合し、残りは 308 で移す / NBA の入口（/nba）と NFL の一覧（/category/nfl）',
+    '- 上の「実装済み」の機能を、新しい提案として出さない。効き目が足りないと考えるなら、何を変えるべきかを具体的に書く',
   ]
     .filter(Boolean)
     .join('\n')
@@ -220,8 +223,16 @@ async function main() {
     console.log(`\n=== [SEO] サイト構造の点検 ${todayJST()}\n${body}`)
   } else {
     ensureLabels()
-    const num = createIssue(`[SEO] サイト構造の点検 ${todayJST().slice(0, 7)}`, body, [LABELS.seo])
-    console.log(`🏗 Issue #${num}`)
+    const title = `[SEO] サイト構造の点検 ${todayJST().slice(0, 7)}`
+    // 同じ月の点検が開いたまま残っていれば、新しい点検に置き換えて閉じる（同じ内容の Issue が並ばないように）
+    const old = ghJson<{ number: number; title: string }[]>([
+      'issue', 'list', '--state', 'open', '--label', LABELS.seo, '--json', 'number,title', '--limit', '50',
+    ]).filter((i) => i.title.startsWith('[SEO] サイト構造の点検'))
+    const num = createIssue(title, body, [LABELS.seo])
+    for (const o of old) {
+      gh(['issue', 'close', String(o.number), '--comment', `新しい点検 #${num} に置き換えました（未対応の提案は #${num} に引き継がれています）。`])
+    }
+    console.log(`🏗 Issue #${num}${old.length ? `（古い点検 ${old.map((o) => `#${o.number}`).join(', ')} を閉じた）` : ''}`)
     appendSummary(`### 🏗 SEOプロダクト担当\n- #${num}（提案 ${proposals.length}件）`)
   }
   logUsageSummary()
