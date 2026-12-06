@@ -13,7 +13,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { MODEL, logUsageSummary } from '../auto-generate'
 import { fetchAnalytics } from './analytics'
-import { LABELS, appendSummary, callJson, createIssue, ensureLabels, gh, ghJson, loadPersona, todayJST } from './_lib'
+import { LABELS, appendSummary, callJson, closeOlderIssues, createIssue, ensureLabels, gh, ghJson, loadPersona, todayJST } from './_lib'
 
 const DAYS = 7
 /** AdSense を申請する目安の月間PV（経営企画の方針。.claude/agents/strategist.md と合わせる） */
@@ -241,7 +241,9 @@ async function main() {
     ensureLabels()
     gh(['label', 'create', REPORT_LABEL, '--color', '0052cc', '--description', '経営企画担当の週次レポート', '--force'])
     const num = createIssue(`[週次レポート] ${todayJST()}`, body, [REPORT_LABEL])
-    console.log(`📊 週次レポート #${num}`)
+    // 前週までのレポートは閉じる（開いたまま並ばないように。内容は閉じても読める）
+    const old = closeOlderIssues('[週次レポート]', REPORT_LABEL, num, `新しい週次レポート #${num} が出たため閉じます。`)
+    console.log(`📊 週次レポート #${num}${old.length ? `（前のレポート ${old.map((o) => `#${o}`).join(', ')} を閉じた）` : ''}`)
     appendSummary(`### 📊 週次レポート\n- #${num}`)
   }
   logUsageSummary()

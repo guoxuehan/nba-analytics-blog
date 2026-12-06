@@ -11,7 +11,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { MODEL, logUsageSummary } from '../auto-generate'
-import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, gh, ghJson, loadPersona, readArticle, todayJST } from './_lib'
+import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, closeOlderIssues, createIssue, ensureLabels, loadPersona, readArticle, todayJST } from './_lib'
 import { ServiceAccount, WebVitalsSummary, fetchWebVitals, getAccessToken } from './analytics'
 
 const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
@@ -264,15 +264,10 @@ async function main() {
   } else {
     ensureLabels()
     const title = `[SEO] サイト構造の点検 ${todayJST().slice(0, 7)}`
-    // 同じ月の点検が開いたまま残っていれば、新しい点検に置き換えて閉じる（同じ内容の Issue が並ばないように）
-    const old = ghJson<{ number: number; title: string }[]>([
-      'issue', 'list', '--state', 'open', '--label', LABELS.seo, '--json', 'number,title', '--limit', '50',
-    ]).filter((i) => i.title.startsWith('[SEO] サイト構造の点検'))
     const num = createIssue(title, body, [LABELS.seo])
-    for (const o of old) {
-      gh(['issue', 'close', String(o.number), '--comment', `新しい点検 #${num} に置き換えました（未対応の提案は #${num} に引き継がれています）。`])
-    }
-    console.log(`🏗 Issue #${num}${old.length ? `（古い点検 ${old.map((o) => `#${o.number}`).join(', ')} を閉じた）` : ''}`)
+    // 前の点検が開いたまま残っていれば、新しい点検に置き換えて閉じる（同じ内容の Issue が並ばないように）
+    const old = closeOlderIssues('[SEO] サイト構造の点検', LABELS.seo, num, `新しい点検 #${num} に置き換えました（未対応の提案は #${num} に引き継がれています）。`)
+    console.log(`🏗 Issue #${num}${old.length ? `（古い点検 ${old.map((o) => `#${o}`).join(', ')} を閉じた）` : ''}`)
     appendSummary(`### 🏗 SEOプロダクト担当\n- #${num}（提案 ${proposals.length}件）`)
   }
   logUsageSummary()
