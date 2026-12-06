@@ -5,6 +5,7 @@ import { getPublishedPosts } from '@/lib/post-queries'
 import { HeroArticle } from '@/app/components/HeroArticle'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
 import { CategorySection } from '@/app/components/CategorySection'
+import { SITE_URL } from '@/lib/constants'
 
 // ─── スケルトン（Suspense フォールバック） ────────────────────
 
@@ -86,9 +87,19 @@ async function HomeContent() {
 
 // ─── ページエントリ ──────────────────────────────────────────
 
+/** Google の検索結果に出すサイト名（トップページの WebSite 構造化データから決まる） */
+const websiteLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'SPORTS ACADEMIA',
+  alternateName: ['スポーツアカデミア', 'sports-academia.com'],
+  url: `${SITE_URL}/`,
+}
+
 export default function HomePage() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd) }} />
       {/* タグラインバー — Suspense外で確実にヘッダー直下に表示 */}
       <div
         className="w-full border-b border-border"
