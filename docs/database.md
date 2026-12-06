@@ -33,6 +33,14 @@ Supabase（PostgreSQL）を使用。テーブルはSupabaseダッシュボード
 | `data` | データ |
 | `nfl` | NFL（試験運用。2026-12〜） |
 
+値は CHECK 制約 `articles_category_check` で制限している。カテゴリを足すときは、`scripts/auto-publish.ts` の `VALID_CATEGORIES` に加えて、Supabase の SQL Editor で制約も作り直す（2026-12-06 に `nfl` を足したときの SQL）:
+
+```sql
+ALTER TABLE articles DROP CONSTRAINT articles_category_check;
+ALTER TABLE articles ADD CONSTRAINT articles_category_check
+  CHECK (category IN ('player_analysis','team_analysis','tactics','data','nfl')) NOT VALID;
+```
+
 **主なインデックス:**
 - `slug` に一意制約
 - `published` + `published_at` でフロント側のクエリを最適化することを推奨
