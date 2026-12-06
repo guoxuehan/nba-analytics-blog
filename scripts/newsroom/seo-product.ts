@@ -12,7 +12,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { MODEL, logUsageSummary } from '../auto-generate'
 import { ARTICLES_DIR, LABELS, SITE_URL, appendSummary, callJson, createIssue, ensureLabels, gh, ghJson, loadPersona, readArticle, todayJST } from './_lib'
-import { ServiceAccount, getAccessToken } from './analytics'
+import { ServiceAccount, WebVitalsSummary, fetchWebVitals, getAccessToken } from './analytics'
 
 const INSPECT_LIMIT = Number(process.env.INSPECT_LIMIT) || 60
 
@@ -122,6 +122,17 @@ async function pagespeed(url: string): Promise<string> {
   }
 }
 
+/** 読者の実際の表示速度（GA4 に送っている cwv_* イベント）を1行にする */
+function webVitalsLine(v: WebVitalsSummary | null): string {
+  if (!v) return '読者の実際の表示速度（GA4・過去28日）: 取得できず'
+  if (v.every((x) => x.n === 0)) return '読者の実際の表示速度（GA4・過去28日）: まだデータなし'
+  const unit = (m: string, avg: number) => (m === 'CLS' ? (avg / 1000).toFixed(2) : m === 'LCP' ? `${(avg / 1000).toFixed(1)}秒` : `${Math.round(avg)}ms`)
+  return `読者の実際の表示速度（GA4・過去28日）: ${v
+    .filter((x) => x.n > 0)
+    .map((x) => `${x.metric} 良好 ${Math.round((x.good / x.n) * 100)}%・要改善 ${Math.round((x.ni / x.n) * 100)}%・不良 ${Math.round((x.poor / x.n) * 100)}%（${x.n}回、平均 ${unit(x.metric, x.avg)}）`)
+    .join(' / ')}。Google の基準では、LCP の「良好」が75%以上なら合格`
+}
+
 /** 別アドレス（vercel.app）から本来のアドレスへ、恒久的に移しているか（Google が vercel.app を正規に選ばないように） */
 async function checkAliasRedirect(): Promise<string> {
   const alias = process.env.VERCEL_ALIAS_URL || 'https://nba-analytics-blog.vercel.app'
@@ -145,6 +156,9 @@ async function main() {
       console.log(`⚡ ${line}`)
       appendSummary(`- ${line}`)
     }
+    const line = webVitalsLine(await fetchWebVitals(28))
+    console.log(`👥 ${line}`)
+    appendSummary(`- ${line}`)
     return
   }
   console.log(`🏗 SEOプロダクト担当: サイトマップ ${urls.length} URL（記事 ${articleUrls.length}）`)
@@ -159,6 +173,7 @@ async function main() {
   const graph = linkGraph()
   const sampleArticle = articleUrls[0]
   const speed = await Promise.all([SITE_URL, sampleArticle, `${SITE_URL}/season`].filter(Boolean).map((u) => pagespeed(u!)))
+  const vitals = webVitalsLine(await fetchWebVitals(28))
 
   const facts = [
     `## サイトマップ\n- URL ${urls.length}（記事 ${articleUrls.length}、そのほか ${urls.length - articleUrls.length}）`,
@@ -181,6 +196,8 @@ async function main() {
     `- いちばんリンクされている記事: ${graph.top.map(([s, n]) => `${s}（${n}）`).join(' / ')}`,
     `## 表示速度（PageSpeed Insights・スマホ）`,
     ...speed.map((s) => `- ${s}`),
+    `- ${vitals}`,
+    `- 注: PageSpeed のスコアは測るたびに30点ほどぶれる推定値。判断は読者の実際の数字（GA4・Chrome の利用統計）を優先する。2026-12 に「本文だけ端末のフォントにする」案を保留した（読者の LCP の良好が75%未満なら実施）`,
     `## 構造化データ・メタ情報（実装済み）`,
     '- 記事: NewsArticle（画像は図のサムネイル）、パンくず（トップ › カテゴリ › 記事）、見出しの id と目次（見出し3つ以上）、max-image-preview: large、サイトマップの更新日時',
     '- 正規URL（実装済み）: 記事・チーム・選手のページは、自分自身の https://sports-academia.com/... を rel=canonical で出している。vercel.app など別アドレスへのアクセスは 308 で sports-academia.com に移す（上の「別アドレスからの移動」で毎月確かめている）。Google が別アドレスを正規に選んでいるのは、移す前にクロールした記録が残っているため。直すのは Search Console の「修正を検証」で、コードの変更は要らない',
