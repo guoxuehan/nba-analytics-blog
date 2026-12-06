@@ -64,7 +64,7 @@ export default async function CategoryPage({
           <p className="text-text-secondary text-sm py-16 text-center">記事がありません</p>
         </div>
       ) : (
-        <ArticleGrid posts={posts} title={meta.label} />
+        <ArticleGrid posts={posts} title={meta.label} eager />
       )}
     </div>
   )

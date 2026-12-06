@@ -259,7 +259,8 @@ export default async function ArticlePage({
                 alt={post.title}
                 fill
                 className="object-cover"
-                priority
+                loading="eager"
+                fetchPriority="high"
                 sizes="(max-width: 1200px) 100vw, 1200px"
               />
             </div>

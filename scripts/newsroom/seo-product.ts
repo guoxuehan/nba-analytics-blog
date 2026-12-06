@@ -84,7 +84,10 @@ async function pagespeed(url: string): Promise<string> {
     const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance${key}`)
     if (!res.ok) return `${url}: 測定できず（${res.status}）`
     const j = (await res.json()) as {
-      lighthouseResult?: { categories?: { performance?: { score?: number } }; audits?: Record<string, { displayValue?: string; title?: string; score?: number | null }> }
+      lighthouseResult?: {
+        categories?: { performance?: { score?: number } }
+        audits?: Record<string, { displayValue?: string; title?: string; score?: number | null; details?: { items?: { items?: Record<string, unknown>[] }[] } }>
+      }
     }
     const lh = j.lighthouseResult
     const a = lh?.audits ?? {}
@@ -93,7 +96,13 @@ async function pagespeed(url: string): Promise<string> {
       .filter(([, x]) => typeof x.score === 'number' && x.score < 0.5 && x.displayValue)
       .slice(0, 4)
       .map(([, x]) => `${x.title}（${x.displayValue}）`)
-    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
+    // LCP の対象になった要素と、その内訳（どこで時間がかかったか）。速度の原因を探すため
+    const bd = (a['lcp-breakdown-insight']?.details?.items ?? []) as { items?: Record<string, unknown>[]; type?: string; nodeLabel?: string; snippet?: string }[]
+    const parts = (bd.find((x) => x.type === 'table')?.items ?? []).map((x) => `${x.label} ${Math.round(Number(x.duration))}ms`).join('、')
+    const node = bd.find((x) => x.type === 'node')
+    const lazy = (node?.snippet ?? '').includes('loading="lazy"')
+    const lcpInfo = node ? ` / LCPの要素: ${(node.snippet ?? '').match(/^<\w+/)?.[0] ?? ''}>「${(node.nodeLabel ?? '').slice(0, 40)}」${lazy ? '（遅延読み込み）' : ''}${parts ? `（${parts}）` : ''}` : ''
+    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / FCP ${v('first-contentful-paint')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${lcpInfo}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
   } catch (err) {
     return `${url}: 測定できず（${err instanceof Error ? err.message : err}）`
   }

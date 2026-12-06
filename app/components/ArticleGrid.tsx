@@ -6,9 +6,11 @@ import { ScrollFadeIn } from './ScrollFadeIn'
 type Props = {
   posts: Post[]
   title?: string
+  /** ページの最初にある一覧なら true（最初のカードの画像を優先して読む） */
+  eager?: boolean
 }
 
-export function ArticleGrid({ posts, title = 'LATEST' }: Props) {
+export function ArticleGrid({ posts, title = 'LATEST', eager = false }: Props) {
   if (posts.length === 0) return null
 
   const largePosts = posts.slice(0, 2)
@@ -36,7 +38,7 @@ export function ArticleGrid({ posts, title = 'LATEST' }: Props) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           {largePosts.map((post, i) => (
             <ScrollFadeIn key={post.id} delay={i * 80}>
-              <ArticleCardLarge post={post} />
+              <ArticleCardLarge post={post} eager={eager && i === 0} />
             </ScrollFadeIn>
           ))}
         </div>
