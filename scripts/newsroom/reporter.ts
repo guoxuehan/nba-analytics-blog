@@ -55,6 +55,8 @@ type Pitch = {
   writer_brief: string
   facts: string[]
   hee: boolean
+  /** 検索型の企画なら、狙う検索語（人が Google に打つ言葉）。それ以外は空文字 */
+  search_query: string
 }
 
 const PITCH_SCHEMA = {
@@ -67,7 +69,7 @@ const PITCH_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'answer', 'why_now', 'writer_brief', 'facts', 'hee'],
+        required: ['kind', 'title', 'category', 'focus', 'hypothesis', 'test', 'answer', 'why_now', 'writer_brief', 'facts', 'hee', 'search_query'],
         properties: {
           kind: {
             type: 'string',
@@ -100,6 +102,11 @@ const PITCH_SCHEMA = {
           hee: {
             type: 'boolean',
             description: '「へー！」枠の企画なら true（データの発見1つを図で見せる短い記事・1,200〜1,800字になる）',
+          },
+          search_query: {
+            type: 'string',
+            description:
+              '検索型の企画なら、狙う検索語（人が Google に打つ言葉。例:「NBA サラリーキャップ いつから」「NBA プレーイン 仕組み」）。検索型でなければ空文字',
           },
         },
       },
@@ -428,7 +435,7 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
   return [
     '> 📰 記者が提出した企画候補です。編集長が審査し、採用されるとライターが執筆します。',
     '',
-    `**種類**: ${p.kind === 'evergreen' ? '定番（データ・歴史・解説）' : '速報（今日の出来事）'}${p.hee ? '・「へー！」記事（1,200〜1,800字）' : ''} / **カテゴリ**: \`${p.category}\` / **主役**: ${p.focus}`,
+    `**種類**: ${p.kind === 'evergreen' ? '定番（データ・歴史・解説）' : '速報（今日の出来事）'}${p.hee ? '・「へー！」記事（1,200〜1,800字）' : ''} / **カテゴリ**: \`${p.category}\` / **主役**: ${p.focus}${p.search_query ? ` / **狙う検索語**: 「${p.search_query}」` : ''}`,
     '',
     '## 仮説',
     p.hypothesis,
@@ -450,7 +457,7 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
       ? ['```text', ...facts, '```'].join('\n')
       : '（取材データの引用なし。一般的な分析テーマ）',
     '',
-    `<!-- newsroom:category=${p.category} kind=${p.kind}${p.hee ? ' hee=true' : ''} -->`,
+    `<!-- newsroom:category=${p.category} kind=${p.kind}${p.hee ? ' hee=true' : ''}${p.search_query ? ' search=true' : ''} -->`,
   ].join('\n')
 }
 
