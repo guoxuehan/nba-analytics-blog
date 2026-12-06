@@ -84,7 +84,10 @@ async function pagespeed(url: string): Promise<string> {
     const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance${key}`)
     if (!res.ok) return `${url}: 測定できず（${res.status}）`
     const j = (await res.json()) as {
-      lighthouseResult?: { categories?: { performance?: { score?: number } }; audits?: Record<string, { displayValue?: string; title?: string; score?: number | null }> }
+      lighthouseResult?: {
+        categories?: { performance?: { score?: number } }
+        audits?: Record<string, { displayValue?: string; title?: string; score?: number | null; details?: { items?: { items?: Record<string, unknown>[] }[] } }>
+      }
     }
     const lh = j.lighthouseResult
     const a = lh?.audits ?? {}
@@ -93,7 +96,12 @@ async function pagespeed(url: string): Promise<string> {
       .filter(([, x]) => typeof x.score === 'number' && x.score < 0.5 && x.displayValue)
       .slice(0, 4)
       .map(([, x]) => `${x.title}（${x.displayValue}）`)
-    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
+    // LCP の対象になった要素と、その内訳（どこで時間がかかったか）。速度の原因を探すため
+    const lcpEl = a['largest-contentful-paint-element']?.details?.items ?? []
+    const node = lcpEl[0]?.items?.[0]?.node as { snippet?: string } | undefined
+    const phases = (lcpEl[1]?.items ?? []).map((x) => `${x.phase} ${Math.round(Number(x.timing))}ms`).join('、')
+    const lcpInfo = node?.snippet ? ` / LCPの要素: ${node.snippet.slice(0, 160)}${phases ? `（${phases}）` : ''}` : ''
+    return `${url}: スコア ${Math.round((lh?.categories?.performance?.score ?? 0) * 100)} / LCP ${v('largest-contentful-paint')} / TBT ${v('total-blocking-time')} / FCP ${v('first-contentful-paint')} / CLS ${v('cumulative-layout-shift')} / 転送量 ${v('total-byte-weight')}${lcpInfo}${worst.length ? ` / 改善点: ${worst.join('、')}` : ''}`
   } catch (err) {
     return `${url}: 測定できず（${err instanceof Error ? err.message : err}）`
   }
