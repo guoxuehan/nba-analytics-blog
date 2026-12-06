@@ -3,7 +3,8 @@
  *
  * 投稿先（認証情報が設定されているものだけ使う）
  *   - Bluesky: BLUESKY_HANDLE + BLUESKY_APP_PASSWORD（無料）
- *   - X:       X_API_KEY / X_API_SECRET / X_ACCESS_TOKEN / X_ACCESS_TOKEN_SECRET（URL付き投稿は1件 約$0.20）
+ *   - X（Buffer 経由）: BUFFER_API_KEY（無料プラン。X 開発者の登録が要らない）。Buffer に X が複数つながっているときは BUFFER_CHANNEL_ID も
+ *   - X（直接）:       X_API_KEY / X_API_SECRET / X_ACCESS_TOKEN / X_ACCESS_TOKEN_SECRET（URL付き投稿は1件 約$0.20）。Buffer があれば使わない
  *
  * - 投稿するのは配信Issueの「最初の投稿文」。別のパターンを使いたいときは、Issue本文で順番を入れ替えるか書き換える
  * - 1日（日本時間）に投稿する記事数は SOCIAL_DAILY_POST_LIMIT 本まで（X を使うときは費用に注意）
@@ -203,6 +204,128 @@ function xChannel(keys: XKeys): Channel {
   }
 }
 
+// ═══ X（Buffer 経由） ══════════════════════════════════════════════════
+// Buffer の API（https://developers.buffer.com）。キーには account:read / posts:read / posts:write / assets:read / assets:write の権限が要る
+const BUFFER_API = 'https://api.buffer.com'
+const BUFFER_UPLOADS = 'https://uploads.buffer.com/uploads'
+
+async function bufferQuery<T>(apiKey: string, query: string, variables: object = {}): Promise<T> {
+  const res = await fetch(BUFFER_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ query, variables }),
+  })
+  const json = (await res.json().catch(() => ({}))) as { data?: T; errors?: { message: string }[] }
+  if (!res.ok || json.errors?.length || !json.data) {
+    throw new Error(`Buffer API ${res.status}: ${json.errors?.map((e) => e.message).join(' / ') ?? JSON.stringify(json).slice(0, 300)}`)
+  }
+  return json.data
+}
+
+/** 画像を Buffer に上げて、投稿に添える asset の id を得る（tus の1回のリクエストで送る） */
+async function bufferUploadImage(apiKey: string, organizationId: string, image: Buffer, filename: string): Promise<string> {
+  const b64 = (v: string) => Buffer.from(v).toString('base64')
+  const res = await fetch(BUFFER_UPLOADS, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Tus-Resumable': '1.0.0',
+      'Content-Type': 'application/offset+octet-stream',
+      'Upload-Length': String(image.length),
+      'Upload-Metadata': `filename ${b64(filename)},organizationId ${b64(organizationId)}`,
+    },
+    body: new Uint8Array(image),
+  })
+  const json = (await res.json().catch(() => ({}))) as { id?: string; status?: string; error?: string }
+  if (!res.ok || !json.id || json.status === 'failed') throw new Error(`Buffer upload ${res.status}: ${json.error ?? JSON.stringify(json).slice(0, 200)}`)
+  return json.id
+}
+
+function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
+  let target: { organizationId: string; channelId: string; name: string } | null = null
+
+  /** 投稿先の X のチャンネル（Buffer の組織と、つながっている X のアカウント） */
+  async function resolveTarget() {
+    if (target) return target
+    const { account } = await bufferQuery<{ account: { organizations: { id: string }[] } }>(
+      apiKey,
+      'query { account { organizations { id } } }',
+    )
+    const found: { organizationId: string; channelId: string; name: string }[] = []
+    for (const org of account.organizations) {
+      const { channels } = await bufferQuery<{ channels: { id: string; name: string; service: string; isQueuePaused: boolean }[] }>(
+        apiKey,
+        'query ($org: OrganizationId!) { channels(input: { organizationId: $org }) { id name service isQueuePaused } }',
+        { org: org.id },
+      )
+      for (const c of channels) if (c.service === 'twitter') found.push({ organizationId: org.id, channelId: c.id, name: c.name })
+    }
+    const pick = channelIdEnv ? found.find((c) => c.channelId === channelIdEnv) : found.length === 1 ? found[0] : undefined
+    if (!pick) {
+      throw new Error(
+        found.length === 0
+          ? 'Buffer に X のチャンネルがつながっていません'
+          : `Buffer の X のチャンネルを1つに決められません。BUFFER_CHANNEL_ID に次のどれかを設定してください: ${found.map((c) => `${c.name}=${c.channelId}`).join(' / ')}`,
+      )
+    }
+    target = pick
+    return pick
+  }
+
+  return {
+    name: 'X',
+    check: (text) => {
+      const w = xWeightedLength(text)
+      return w > X_MAX_WEIGHT ? `X の上限を超えています（${w}/${X_MAX_WEIGHT}）` : null
+    },
+    post: async (text, article) => {
+      const t = await resolveTarget()
+      // 記事のサムネイルを添える（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
+      let assetId: string | null = null
+      const image = thumbnailOf(article.slug)
+      if (image) {
+        try {
+          assetId = await bufferUploadImage(apiKey, t.organizationId, image, `${article.slug}.jpg`)
+        } catch (err) {
+          console.warn(`  ⚠️  Buffer: サムネイルを上げられませんでした（画像なしで投稿します）: ${err instanceof Error ? err.message : err}`)
+        }
+      }
+      const { createPost } = await bufferQuery<{ createPost: { post?: { id: string }; message?: string } }>(
+        apiKey,
+        `mutation ($input: CreatePostInput!) {
+          createPost(input: $input) {
+            ... on PostActionSuccess { post { id } }
+            ... on MutationError { message }
+          }
+        }`,
+        {
+          input: {
+            text,
+            channelId: t.channelId,
+            schedulingType: 'automatic',
+            mode: 'shareNow',
+            ...(assetId ? { assets: [{ image: { id: assetId } }] } : {}),
+          },
+        },
+      )
+      if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
+      // 投稿されるまで待って、X の投稿の URL を得る（最大およそ1分）
+      const id = createPost.post.id
+      for (const wait of [3, 5, 8, 12, 15, 20]) {
+        await new Promise((r) => setTimeout(r, wait * 1000))
+        const { post } = await bufferQuery<{ post: { status: string; externalLink: string | null; error: { message: string } | null } }>(
+          apiKey,
+          'query ($id: PostId!) { post(input: { id: $id }) { status externalLink error { message } } }',
+          { id },
+        )
+        if (post.status === 'sent') return post.externalLink ?? `（Buffer の投稿 ${id}。X の URL は取得できず）`
+        if (post.status === 'error') throw new Error(`Buffer から X への投稿に失敗: ${post.error?.message ?? '理由不明'}`)
+      }
+      return `（Buffer の投稿 ${id}。送信待ちのまま。Buffer の画面で確認してください）`
+    },
+  }
+}
+
 // ═══ 配信 ══════════════════════════════════════════════════════════════
 function parsePromo(body: string): { slug: string; text: string } | null {
   const slug = body.match(/\/articles\/([a-z0-9-]+)/)?.[1]
@@ -231,18 +354,34 @@ function enabledChannels(): Channel[] {
     token: process.env.X_ACCESS_TOKEN ?? '',
     tokenSecret: process.env.X_ACCESS_TOKEN_SECRET ?? '',
   }
-  if (Object.values(xKeys).every(Boolean)) channels.push(xChannel(xKeys))
+  if (process.env.BUFFER_API_KEY) channels.push(bufferXChannel(process.env.BUFFER_API_KEY, process.env.BUFFER_CHANNEL_ID || undefined))
+  else if (Object.values(xKeys).every(Boolean)) channels.push(xChannel(xKeys))
   return channels
 }
 
 async function main() {
+  // BUFFER_CHECK=1: Buffer のキーとつながっている X のチャンネルを確かめるだけ（投稿しない）
+  if (process.env.BUFFER_CHECK === '1') {
+    const key = process.env.BUFFER_API_KEY
+    if (!key) throw new Error('BUFFER_API_KEY が設定されていません')
+    const { account } = await bufferQuery<{ account: { organizations: { id: string; name: string }[] } }>(key, 'query { account { organizations { id name } } }')
+    for (const org of account.organizations) {
+      const { channels } = await bufferQuery<{ channels: { id: string; name: string; service: string; isQueuePaused: boolean }[] }>(
+        key,
+        'query ($org: OrganizationId!) { channels(input: { organizationId: $org }) { id name service isQueuePaused } }',
+        { org: org.id },
+      )
+      console.log(`組織 ${org.name}: ${channels.map((c) => `${c.service} @${c.name}（${c.id}${c.isQueuePaused ? '、一時停止中' : ''}）`).join(' / ') || 'チャンネルなし'}`)
+    }
+    return
+  }
   const channels = enabledChannels()
   if (channels.length === 0 && !DRY_RUN) {
     console.log('📣 SNS の認証情報が未設定のため、自動投稿はスキップします')
     return
   }
-  // X は費用がかかるので、X を使うときの既定は1日1本。Bluesky だけなら毎日の記事数（3本）まで
-  const usesX = channels.some((c) => c.name === 'X')
+  // X の API を直接使うときは費用がかかるので、既定は1日1本。Buffer 経由か Bluesky だけなら毎日の記事数（3本）まで
+  const usesX = channels.some((c) => c.name === 'X') && !process.env.BUFFER_API_KEY
   const dailyLimit = Math.max(0, parseInt(process.env.SOCIAL_DAILY_POST_LIMIT || (usesX ? '1' : '3'), 10))
   if (!DRY_RUN) ensureLabels()
 
