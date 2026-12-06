@@ -148,9 +148,11 @@ async function main() {
     console.warn(`  ⚠️  マークアップ担当: 失敗したためそのまま入稿します — ${err instanceof Error ? err.message : err}`)
     markup = '失敗（そのまま入稿）'
   }
-  if (!VALID_CATEGORIES.includes(meta.category)) {
-    meta.category = issue.body.match(/newsroom:category=(\w+)/)?.[1] ?? 'player_analysis'
-  }
+  // カテゴリは企画（編集長が採用したもの）を優先する。ライターやマークアップ担当が選び直すと、
+  // NFL の記事が data（サイトでは「NBA データ」）に入ることがあったため（2026-12）
+  const planned = issue.body.match(/newsroom:category=(\w+)/)?.[1] ?? issue.body.match(/\*\*カテゴリ\*\*: `(\w+)`/)?.[1]
+  if (planned && VALID_CATEGORIES.includes(planned)) meta.category = planned
+  else if (!VALID_CATEGORIES.includes(meta.category)) meta.category = 'player_analysis'
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(meta.slug)) {
     meta.slug = meta.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `article-${issue.number}`
   }
