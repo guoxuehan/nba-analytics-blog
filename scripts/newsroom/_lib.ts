@@ -100,6 +100,18 @@ export function createIssue(title: string, body: string, labels: string[]): numb
   return parseInt(url.split('/').pop() ?? '0', 10)
 }
 
+/**
+ * 同じ種類の古い Issue（タイトルが prefix で始まり、label が付いた開いたもの）を、新しい Issue #keep に置き換えて閉じる。
+ * 週次レポートや月次の点検が開いたまま並ばないように。閉じた Issue の番号を返す
+ */
+export function closeOlderIssues(prefix: string, label: string, keep: number, comment: string): number[] {
+  const old = ghJson<{ number: number; title: string }[]>([
+    'issue', 'list', '--state', 'open', '--label', label, '--json', 'number,title', '--limit', '100',
+  ]).filter((i) => i.title.startsWith(prefix) && i.number !== keep)
+  for (const o of old) gh(['issue', 'close', String(o.number), '--comment', comment])
+  return old.map((o) => o.number)
+}
+
 export function commentIssue(num: number, body: string): void {
   withBodyFile(body, (file) => gh(['issue', 'comment', String(num), '--body-file', file]))
 }

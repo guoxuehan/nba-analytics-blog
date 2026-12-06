@@ -21,6 +21,7 @@ import {
   NOTES_DIR,
   appendSummary,
   callJson,
+  closeOlderIssues,
   createIssue,
   dispatchWorkflow,
   ensureLabels,
@@ -394,7 +395,12 @@ async function main() {
 
   const text = report.join('\n')
   if (DRY_RUN) console.log(text)
-  else createIssue(`[SEO] 週次レポート ${todayJST()}`, text, [LABELS.seo])
+  else {
+    const num = createIssue(`[SEO] 週次レポート ${todayJST()}`, text, [LABELS.seo])
+    // 前週までのレポートは閉じる（開いたまま並ばないように）
+    const old = closeOlderIssues('[SEO] 週次レポート', LABELS.seo, num, `新しい週次レポート #${num} が出たため閉じます。`)
+    if (old.length) console.log(`🔎 前のレポート ${old.map((o) => `#${o}`).join(', ')} を閉じた`)
+  }
   appendSummary(`### 🔎 SEO担当\n${text}`)
   logUsageSummary()
 }
