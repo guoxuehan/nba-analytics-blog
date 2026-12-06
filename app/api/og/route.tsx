@@ -27,7 +27,7 @@ const DEFAULT_CONFIG: CategoryConfig = {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
-  const title = searchParams.get('title') ?? 'NBA COURT VISION'
+  const title = searchParams.get('title') ?? 'SPORTS ACADEMIA'
   const category = searchParams.get('category') ?? ''
 
   const cfg = CATEGORY_CONFIG[category] ?? DEFAULT_CONFIG
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
               textTransform: 'uppercase',
             }}
           >
-            NBA COURT VISION
+            SPORTS ACADEMIA
           </span>
         </div>
 

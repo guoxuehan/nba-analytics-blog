@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const player = getPlayer(slug)
   if (!player) return { title: '選手が見つかりません' }
-  const description = `${player.ja}（${player.en}）に関する分析記事の一覧。NBA COURT VISIONがデータで読み解きます。`
+  const description = `${player.ja}（${player.en}）に関する分析記事の一覧。SPORTS ACADEMIAがデータで読み解きます。`
   return {
     title: `${player.ja}の分析記事`,
     description,

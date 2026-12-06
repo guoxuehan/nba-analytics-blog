@@ -5,7 +5,7 @@ import { SITE_URL } from '@/lib/constants'
 // Google ニュース用サイトマップ。直近2日の記事だけを載せる決まりのため、1時間ごとに作り直す
 export const revalidate = 3600
 
-const PUBLICATION_NAME = 'NBA COURT VISION'
+const PUBLICATION_NAME = 'SPORTS ACADEMIA'
 const MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000
 
 function escapeXml(s: string): string {

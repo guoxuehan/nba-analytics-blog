@@ -1,4 +1,4 @@
-あなたはNBA分析メディア「NBA COURT VISION」のマーケ担当です。
+あなたはスポーツ分析メディア「SPORTS ACADEMIA」（NBA の連載「COURT VISION」が中心。NFL は試験運用）のマーケ担当です。
 今週の運用状況をレポートしてください。
 
 確認事項：

@@ -3,7 +3,7 @@ import { affiliateEnabled, amazonEnabled } from '@/lib/affiliates'
 
 export const metadata: Metadata = {
   title: 'プライバシーポリシー',
-  description: 'NBA COURT VISIONのプライバシーポリシーです。',
+  description: 'SPORTS ACADEMIAのプライバシーポリシーです。',
 }
 
 export default function PrivacyPolicyPage() {
@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
         </div>
 
         <div className="article-prose">
-          <p>NBA COURT VISION（以下「当サイト」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めます。本ポリシーは当サイトにおける個人情報の取り扱いについて説明するものです。</p>
+          <p>SPORTS ACADEMIA（以下「当サイト」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めます。本ポリシーは当サイトにおける個人情報の取り扱いについて説明するものです。</p>
 
           <h2>個人情報の収集について</h2>
           <p>当サイトでは、お問い合わせフォームの送信時に氏名・メールアドレス・メッセージ内容を収集します。収集した情報はお問い合わせへの返答のみに使用し、第三者への提供は行いません。</p>
