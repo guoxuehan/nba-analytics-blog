@@ -6,9 +6,9 @@ import { Header } from './components/Header'
 import { Footer } from './components/Footer'
 import { PageTransition } from './components/PageTransition'
 // 日本語と本文: LINE Seed JP（npm の @fontsource で同梱。日本語は文字の範囲ごとに分割され、使う分だけ読み込まれる）
+// 太さは 400 と 700 だけ。800 も読むと日本語フォントだけで約1.2MBになり、スマホの表示が遅くなるため
 import '@fontsource/line-seed-jp/400.css'
 import '@fontsource/line-seed-jp/700.css'
-import '@fontsource/line-seed-jp/800.css'
 import './globals.css'
 import { SITE_URL } from '@/lib/constants'
 
