@@ -185,6 +185,15 @@ const scoreLine = (g: Game) =>
   `${teamJa(g.winner.team.abbreviation)} ${g.winner.score}-${g.loser.score} ${teamJa(g.loser.team.abbreviation)}` +
   (g.overtimes > 0 ? `（${g.overtimes === 1 ? '延長' : `${g.overtimes}回の延長`}）` : '')
 
+/** 選手のチームを先に書いたスコア（例: クリッパーズ 103-105 ウォリアーズ） */
+const scoreLineFrom = (g: Game, team: Competitor) => {
+  const opp = team.team.id === g.home.team.id ? g.away : g.home
+  return (
+    `${teamJa(team.team.abbreviation)} ${team.score}-${opp.score} ${teamJa(opp.team.abbreviation)}` +
+    (g.overtimes > 0 ? `（${g.overtimes === 1 ? '延長' : `${g.overtimes}回の延長`}）` : '')
+  )
+}
+
 /** 期間ごとのチームの得点 */
 const teamPeriodPoints = (c: Competitor, period: number) => {
   const v = c.linescores?.[period - 1]
@@ -222,7 +231,7 @@ function playerFlash(g: Game, line: Line, ja: string): Flash {
 
   const text = [
     `${ja}、${stat}`,
-    `${scoreLine(g)}で${won ? '勝利' : '敗戦'}`,
+    `${scoreLineFrom(g, team)}で${won ? '勝利' : '敗戦'}`,
     '',
     point,
     `#NBA #${ja} #${teamJa(team.team.abbreviation)}`,
