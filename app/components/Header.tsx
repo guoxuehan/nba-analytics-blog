@@ -8,9 +8,9 @@ const NAV_ITEMS = [
   { label: '最新記事', href: '/' },
   { label: 'NBA', href: '/nba' },
   { label: 'NFL', href: '/category/nfl' },
-  { label: '今季の数字', href: '/season' },
-  { label: 'チーム', href: '/teams' },
-  { label: '選手', href: '/players' },
+  { label: 'NBA 今季の数字', href: '/season' },
+  { label: 'NBA チーム', href: '/teams' },
+  { label: 'NBA 選手', href: '/players' },
 ]
 
 // ─── アイコン（インライン SVG） ─────────────────────────────

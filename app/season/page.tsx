@@ -17,7 +17,7 @@ export const revalidate = 3600
 const SEASON = (possessions as { season: string }).season
 
 export const metadata: Metadata = {
-  title: `データで見る${SEASON}シーズン`,
+  title: `データで見るNBA ${SEASON}シーズン`,
   description: `NBA ${SEASON}シーズンの全試合の試合経過を集計。攻撃の何%が0点で終わるか、第4Qの何点差なら逆転されないか、試合はいつ決まるか、得点はどの時間帯に入るかを、毎日更新の図で示す。`,
 }
 
@@ -97,7 +97,7 @@ export default async function SeasonPage() {
         <div className="flex items-center gap-3 pb-3 border-b border-border mb-6">
           <div style={{ width: '4px', height: '22px', background: 'var(--accent)', borderRadius: '1px' }} aria-hidden="true" />
           <h1 className="font-heading font-bold text-text-primary uppercase" style={{ fontSize: '13px', letterSpacing: '0.1em' }}>
-            データで見る{SEASON}シーズン
+            データで見るNBA {SEASON}シーズン
           </h1>
         </div>
         <p className="text-text-secondary" style={{ fontSize: '15px', lineHeight: 1.8 }}>

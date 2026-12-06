@@ -46,10 +46,10 @@ const CATEGORY_ACCENTS: Record<string, string> = {
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
-  player_analysis: '選手分析',
-  team_analysis:   'チーム分析',
-  tactics:         '戦術',
-  data:            'データ',
+  player_analysis: 'NBA 選手分析',
+  team_analysis:   'NBA チーム分析',
+  tactics:         'NBA 戦術',
+  data:            'NBA データ',
   nfl:             'NFL',
 }
 
