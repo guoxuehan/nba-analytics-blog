@@ -40,6 +40,7 @@ export const LABELS = {
   hold: '保留',
   promo: 'マーケ:配信待ち',
   posted: 'マーケ:配信済',
+  flash: 'マーケ:試合速報',
   seo: 'SEO',
 } as const
 
@@ -55,6 +56,7 @@ const LABEL_DEFS: { name: string; color: string; description: string }[] = [
   { name: LABELS.hold, color: '000000', description: 'このラベルがあるPRは自動マージしない' },
   { name: LABELS.promo, color: 'c5def5', description: 'マーケ担当が作った配信案（投稿待ち）' },
   { name: LABELS.posted, color: 'bfd4f2', description: 'Xに投稿済みの配信案' },
+  { name: LABELS.flash, color: 'f9d0c4', description: '試合直後の速報投稿の記録（1日1件。投稿した試合と URL）' },
   { name: LABELS.seo, color: '006b75', description: 'SEO担当の改善（タイトル・説明文の改善、改稿、週次レポート）' },
 ]
 
