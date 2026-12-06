@@ -1,0 +1,65 @@
+name: "マーケ: 試合速報"
+
+# NBA の試合が終わった直後に、データ1つの短い投稿を SNS に出す（日本人選手の試合と、その日いちばんの試合）。
+# 米国の夜の試合は日本時間の昼前〜午後に終わるため、日本時間 10:40〜16:40 に毎時動く。
+# 投稿先は SNS 自動投稿と同じ（Bluesky / Buffer 経由の X）。どれも未設定なら何もしない。
+on:
+  schedule:
+    - cron: '40 1-7 * * *' # 日本時間 10:40〜16:40
+  # 速報のスクリプトを変える PR では、投稿せずに直近の試合で文を作ってみる
+  pull_request:
+    paths:
+      - 'scripts/newsroom/game-flash.ts'
+      - '.github/workflows/newsroom-game-flash.yml'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '投稿せずに、投稿される文だけ表示する'
+        type: boolean
+        default: true
+      date:
+        description: '米国の日付（YYYYMMDD）。空なら日本時間の前日（確認用）'
+        type: string
+        default: ''
+
+concurrency:
+  group: newsroom-game-flash
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  flash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
+      BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      X_API_SECRET: ${{ secrets.X_API_SECRET }}
+      X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+      X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+      BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+      FLASH_DAILY_LIMIT: ${{ vars.FLASH_DAILY_LIMIT }}
+      FLASH_DATE: ${{ inputs.date }}
+      DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: PR では直近7日の試合で確かめる
+        if: github.event_name == 'pull_request'
+        run: echo "FLASH_DATE=$(for i in 7 6 5 4 3 2 1; do TZ=Asia/Tokyo date -d "-$i day" +%Y%m%d; done | paste -sd,)" >> "$GITHUB_ENV"
+
+      - name: ⚡ 試合速報
+        run: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts

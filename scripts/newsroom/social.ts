@@ -22,13 +22,15 @@ import { REPROMOTE_MARK } from './post-insights'
 const DRY_RUN = process.env.DRY_RUN === '1'
 
 type PromoIssue = { number: number; title: string; body: string }
-type Article = { title: string; excerpt: string | null; url: string; slug: string }
-type Channel = {
+export type Article = { title: string; excerpt: string | null; url: string; slug: string }
+export type Channel = {
   name: string
   /** 投稿前の長さチェック。問題があれば理由を返す */
   check: (text: string) => string | null
-  post: (text: string, article: Article) => Promise<string>
+  post: (text: string, article: Article, opts?: PostOptions) => Promise<string>
 }
+/** aiGenerated: AI が書いた投稿か（既定 true）。決まった型に数字を入れるだけの投稿（試合速報）は false */
+export type PostOptions = { aiGenerated?: boolean }
 
 // ═══ Bluesky ═══════════════════════════════════════════════════════════
 const BSKY_SERVICE = 'https://bsky.social/xrpc'
@@ -122,11 +124,15 @@ function blueskyChannel(handle: string, appPassword: string): Channel {
             facets: bskyFacets(text),
             langs: ['ja'],
             createdAt: new Date().toISOString(),
-            // 記事のリンクカード（サムネイル付き）
-            embed: {
-              $type: 'app.bsky.embed.external',
-              external: { uri: article.url, title: article.title, description: article.excerpt ?? '', ...(thumb ? { thumb } : {}) },
-            },
+            // 記事のリンクカード（サムネイル付き）。リンクのない投稿（試合速報）には付けない
+            ...(article.url
+              ? {
+                  embed: {
+                    $type: 'app.bsky.embed.external',
+                    external: { uri: article.url, title: article.title, description: article.excerpt ?? '', ...(thumb ? { thumb } : {}) },
+                  },
+                }
+              : {}),
           },
         },
         accessJwt,
@@ -142,7 +148,7 @@ const X_ENDPOINT = 'https://api.x.com/2/tweets'
 const X_MAX_WEIGHT = 280
 
 /** X の重み付き文字数（全角は2、URL は一律23） */
-function xWeightedLength(text: string): number {
+export function xWeightedLength(text: string): number {
   const urls = text.match(/https?:\/\/\S+/g) ?? []
   const rest = urls.reduce((t, u) => t.replace(u, ''), text)
   let weight = urls.length * 23
@@ -245,7 +251,7 @@ async function bufferUploadImage(apiKey: string, organizationId: string, image: 
  * X への投稿の形: 1投稿目は図（記事のサムネイル）と結論の文だけ、記事のリンクは返信（2投稿目）に置く。
  * X は外部リンクのある投稿をおすすめ欄で広げにくいため（2026-12）。AI で作った投稿であることも示す
  */
-export function bufferThreadInput(text: string, url: string | undefined, channelId: string, assetId: string | null) {
+export function bufferThreadInput(text: string, url: string | undefined, channelId: string, assetId: string | null, aiGenerated = true) {
   const lead = url ? text.split(url).join('').replace(/\n{3,}/g, '\n\n').trim() : text
   const assets = assetId ? [{ image: { id: assetId } }] : []
   const thread = url
@@ -259,9 +265,9 @@ export function bufferThreadInput(text: string, url: string | undefined, channel
     channelId,
     schedulingType: 'automatic',
     mode: 'shareNow',
-    aiAssisted: true,
+    aiAssisted: aiGenerated,
     assets,
-    metadata: { twitter: { thread, isAiGenerated: true } },
+    metadata: { twitter: { thread, isAiGenerated: aiGenerated } },
   }
 }
 
@@ -304,7 +310,7 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
       const w = xWeightedLength(lead)
       return w > X_MAX_WEIGHT ? `X の上限を超えています（${w}/${X_MAX_WEIGHT}）` : null
     },
-    post: async (text, article) => {
+    post: async (text, article, opts) => {
       const t = await resolveTarget()
       // 記事のサムネイルを添える（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
       let assetId: string | null = null
@@ -324,7 +330,7 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
             ... on MutationError { message }
           }
         }`,
-        { input: bufferThreadInput(text, article.url, t.channelId, assetId) },
+        { input: bufferThreadInput(text, article.url || undefined, t.channelId, assetId, opts?.aiGenerated ?? true) },
       )
       if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
       // 投稿されるまで待って、X の投稿の URL を得る（最大およそ1分）
@@ -362,7 +368,7 @@ function postedToday(): number {
   ).length
 }
 
-function enabledChannels(): Channel[] {
+export function enabledChannels(): Channel[] {
   const channels: Channel[] = []
   const { BLUESKY_HANDLE, BLUESKY_APP_PASSWORD } = process.env
   if (BLUESKY_HANDLE && BLUESKY_APP_PASSWORD) channels.push(blueskyChannel(BLUESKY_HANDLE, BLUESKY_APP_PASSWORD))
@@ -539,7 +545,10 @@ async function main() {
   appendSummary(summary.join('\n'))
 }
 
-main().catch((err) => {
-  console.error('❌ SNS 自動投稿:', err instanceof Error ? err.message : err)
-  process.exit(1)
-})
+// 試合速報（game-flash.ts）が投稿先の部品を読み込むときは、配信の処理を動かさない
+if (path.basename(process.argv[1] ?? '').startsWith('social')) {
+  main().catch((err) => {
+    console.error('❌ SNS 自動投稿:', err instanceof Error ? err.message : err)
+    process.exit(1)
+  })
+}
