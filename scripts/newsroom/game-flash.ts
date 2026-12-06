@@ -9,7 +9,8 @@
  * - 数字は ESPN の試合データ（ボックススコアと試合経過）から計算し、決まった型に入れる（AI に書かせない。数字の誤りを避けるため）
  * - 記事のリンクは付けない（速報は X のおすすめ欄に乗ることを優先する）
  * - 投稿した試合は、その日の記録 Issue「[試合速報] YYYY-MM-DD」（ラベル: マーケ:試合速報）に残し、二重に投稿しない
- * - DRY_RUN=1 なら投稿せずに表示だけする。FLASH_DATE=YYYYMMDD で、米国の日付の試合を指定できる（確認用）
+ * - DRY_RUN=1 なら投稿せずに表示だけする。FLASH_DATE=YYYYMMDD（カンマ区切りで複数）で、米国の日付の試合を指定できる（確認用）
+ * - このスクリプトを変える PR では、直近3日の試合で DRY_RUN が自動で走る（ESPN は手元の環境から読めないため）
  *
  * 使い方: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts
  */
@@ -282,8 +283,7 @@ function usDateYesterdayJST(): string {
   return d.toISOString().slice(0, 10).replace(/-/g, '')
 }
 
-async function main() {
-  const date = process.env.FLASH_DATE || usDateYesterdayJST()
+async function runDate(date: string) {
   const board = await getJson<Scoreboard>(`${ESPN}/scoreboard?dates=${date}`)
   const events = (board.events ?? []).filter((e) => e.season.type === 2 || e.season.type === 3)
   const summary = [`## ⚡ 試合速報（米国 ${date} の試合 ${events.length}件）`]
@@ -381,6 +381,12 @@ async function main() {
   }
   if (summary.length === 1) summary.push('- 速報の対象なし')
   appendSummary(summary.join('\n'))
+}
+
+async function main() {
+  // FLASH_DATE はカンマ区切りで複数の日付を指定できる（DRY_RUN での確認用）
+  const dates = (process.env.FLASH_DATE || usDateYesterdayJST()).split(',').map((d) => d.trim()).filter(Boolean)
+  for (const date of dates) await runDate(date)
 }
 
 main().catch((err) => {

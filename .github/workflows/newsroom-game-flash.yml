@@ -6,6 +6,11 @@ name: "マーケ: 試合速報"
 on:
   schedule:
     - cron: '40 1-7 * * *' # 日本時間 10:40〜16:40
+  # 速報のスクリプトを変える PR では、投稿せずに直近の試合で文を作ってみる
+  pull_request:
+    paths:
+      - 'scripts/newsroom/game-flash.ts'
+      - '.github/workflows/newsroom-game-flash.yml'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -41,7 +46,7 @@ jobs:
       BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
       FLASH_DAILY_LIMIT: ${{ vars.FLASH_DAILY_LIMIT }}
       FLASH_DATE: ${{ inputs.date }}
-      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +56,10 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+
+      - name: PR では直近3日の試合で確かめる
+        if: github.event_name == 'pull_request'
+        run: echo "FLASH_DATE=$(for i in 3 2 1; do TZ=Asia/Tokyo date -d "-$i day" +%Y%m%d; done | paste -sd,)" >> "$GITHUB_ENV"
 
       - name: ⚡ 試合速報
         run: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts
