@@ -64,7 +64,7 @@ export async function getAccessToken(sa: ServiceAccount, scope: string = SCOPES)
   return json.access_token
 }
 
-async function googlePost<T>(url: string, token: string, body: object): Promise<T> {
+export async function googlePost<T>(url: string, token: string, body: object): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
