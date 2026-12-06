@@ -34,6 +34,7 @@ const CATEGORY_GRADIENTS: Record<string, string> = {
   team_analysis:   'linear-gradient(155deg, #0a1628 0%, #0f2744 60%, #153455 100%)',  // Dark Blue
   tactics:         'linear-gradient(155deg, #0a150a 0%, #112211 60%, #172b17 100%)',  // Dark Green
   data:            'linear-gradient(155deg, #090912 0%, #10101e 60%, #191930 100%)',  // Dark Purple
+  nfl:             'linear-gradient(155deg, #0d1a0d 0%, #1f2a14 60%, #3a2a12 100%)',  // Dark Olive
 }
 
 const CATEGORY_ACCENTS: Record<string, string> = {
@@ -41,6 +42,7 @@ const CATEGORY_ACCENTS: Record<string, string> = {
   team_analysis:   '#1a6496',
   tactics:         '#2e7d32',
   data:            '#6a1fa6',
+  nfl:             '#b26a00',
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -48,6 +50,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   team_analysis:   'チーム分析',
   tactics:         '戦術',
   data:            'データ',
+  nfl:             'NFL',
 }
 
 export function getCategoryLabel(category: string): string {

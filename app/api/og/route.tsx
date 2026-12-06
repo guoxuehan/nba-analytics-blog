@@ -15,6 +15,7 @@ const CATEGORY_CONFIG: Record<string, CategoryConfig> = {
   team_analysis:   { bgFrom: '#0a1628', bgTo: '#153455', accent: '#3182ce', label: 'TEAM ANALYSIS' },
   tactics:         { bgFrom: '#0a150a', bgTo: '#172b17', accent: '#38a169', label: 'TACTICS' },
   data:            { bgFrom: '#090912', bgTo: '#191930', accent: '#805ad5', label: 'DATA' },
+  nfl:             { bgFrom: '#0d1a0d', bgTo: '#3a2a12', accent: '#dd8a1e', label: 'NFL' },
 }
 
 const DEFAULT_CONFIG: CategoryConfig = {

@@ -330,7 +330,7 @@ async function main() {
               properties: {
                 query: { type: 'string', description: '応える検索語' },
                 title: { type: 'string', description: '仮タイトル（30〜40字、検索語を前半に）' },
-                category: { type: 'string', enum: ['player_analysis', 'team_analysis', 'tactics', 'data'] },
+                category: { type: 'string', enum: ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl'] },
                 hypothesis: { type: 'string', description: '検索した人が持っている問い・通念（1〜2文）' },
                 test: { type: 'string', description: '何を確かめれば答えられるか（1〜2文）' },
                 answer: { type: 'string', description: '一般に確認できる事実から言える答え（1〜2文）' },

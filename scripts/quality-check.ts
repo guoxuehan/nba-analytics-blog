@@ -36,7 +36,7 @@ const BANNED_WORDS = [
   'いわば',
 ]
 
-const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data']
+const VALID_CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl']
 
 type CheckItem = {
   label: string

@@ -31,6 +31,7 @@ Supabase（PostgreSQL）を使用。テーブルはSupabaseダッシュボード
 | `team_analysis` | チーム分析 |
 | `tactics` | 戦術 |
 | `data` | データ |
+| `nfl` | NFL（試験運用。2026-12〜） |
 
 **主なインデックス:**
 - `slug` に一意制約
