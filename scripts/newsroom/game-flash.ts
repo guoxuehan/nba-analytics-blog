@@ -407,6 +407,11 @@ async function main() {
   // そのため1回動いたら、その日の試合がすべて終わるか、日本時間 FLASH_UNTIL_JST 時になるまで、10分ごとに見続ける
   const untilHour = parseInt(process.env.FLASH_UNTIL_JST || '17', 10)
   const jstHour = () => new Date(Date.now() + 9 * 3600 * 1000).getUTCHours()
+  // 定時実行が何時間も遅れて動いたときに、古い試合の速報を夜に出さない（速報は試合直後にだけ意味がある）
+  if (jstHour() >= untilHour || jstHour() < 9) {
+    console.log(`日本時間 ${jstHour()} 時。速報を出す時間帯（9〜${untilHour}時）の外なので何もしません`)
+    return
+  }
   // GitHub のジョブは6時間で打ち切られるので、その前に自分で終える
   const deadline = Date.now() + 340 * 60 * 1000
   for (;;) {
