@@ -390,13 +390,11 @@ function buildDataSheet(data: NBALatestData, standings: StandingsData | null): s
  * 問いの候補として渡すだけで、答えは取材データの行だけで出す（掲示板の主張や数字は使わない）
  */
 /**
- * NFL の試験運用（2026-12〜）: 火曜・金曜（日本時間）だけ、NFL の取材データを渡して NFL 企画を1本出してもらう。
- * NFL_DAY=1 で、ほかの曜日でも NFL の日にできる（手動の試し打ち用）
+ * NFL（2026-12〜）: 毎日、NFL の取材データを渡して NFL 企画を1本出してもらう（NBA の企画とは別枠）。
+ * 2026-12-06〜07 は火曜・金曜だけだった。NFL_DAY=0 で、その日は NFL 企画を出さない
  */
-function isNflDay(now = new Date()): boolean {
-  if (process.env.NFL_DAY === '1') return true
-  const jst = new Date(now.getTime() + 9 * 3600 * 1000)
-  return [2, 5].includes(jst.getUTCDay())
+function isNflDay(): boolean {
+  return process.env.NFL_DAY !== '0'
 }
 
 function nflSheet(): string[] {
@@ -506,13 +504,14 @@ export async function run(): Promise<number[]> {
   const nflDay = isNflDay()
   const sheetLines = [...buildDataSheet(data, standings), ...buildDiscoverySheet(), ...(nflDay ? nflSheet() : [])]
   const sheet = new Set(sheetLines)
-  const count = DAILY_ARTICLE_COUNT + 2
+  // NBA の候補に加えて、NFL の候補を1本（NBA とは別枠で採用される）
+  const count = DAILY_ARTICLE_COUNT + 2 + (nflDay ? 1 : 0)
 
   const user = [
     `今日は ${todayJST()}（日本時間）。企画候補を ${count} 本出してほしい。`,
     nflDay
-      ? '今日は NFL の日。候補のうち1本は category: nfl の NFL 企画にする（根拠は [発見 NFL …] の行だけ。NBA の行と混ぜない）。残りは NBA の企画。'
-      : 'category: nfl は使わない（NFL 企画は火曜・金曜だけ）。',
+      ? `候補のうち1本は category: nfl の NFL 企画にする（根拠は [発見 NFL …] の行だけ。NBA の行と混ぜない）。残り ${count - 1} 本は NBA の企画。NFL は NBA とは別枠で毎日1本採用されるので、NBA の本数を減らさない。`
+      : 'category: nfl は使わない（今日は NFL 企画を出さない）。',
     '',
     '## 取材データ（引用できるのはこの行だけ）',
     sheetLines.length > 0 ? sheetLines.join('\n') : '（本日は試合データなし）',
