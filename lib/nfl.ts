@@ -95,7 +95,65 @@ export type NflSeasonFile = {
   xp: { att: number; made: number }
   /** チーム → 敵陣・残り1〜2ヤードの4thダウン（レギュラーシーズン） */
   teams: Record<string, { n: number; go: number; conv: number; coach: string }>
+  /** チーム → レギュラーシーズンの成績と効率（v2〜） */
+  teamStats?: Record<string, TeamStat>
+  /** QB（名前）→ ドロップバック（パス・スクランブル・サック）の効率（レギュラーシーズン。v2〜） */
+  qbs?: Record<string, { team: string; db: number; epa: number; cpoeSum: number; cpoeN: number }>
+  /** FG の距離の区切り → 試投と成功（v2〜） */
+  fgDist?: Record<string, { att: number; made: number }>
+  /** 試合ごとの結果と、勝ったチームの最も苦しい場面（v2〜） */
+  results?: GameResult[]
 }
+
+export type TeamStat = {
+  g: number
+  w: number
+  l: number
+  t: number
+  pf: number
+  pa: number
+  /** 攻撃のプレー（パス・ラン）の数と EPA の合計、成功（EPA>0）の数 */
+  offN: number
+  offEpa: number
+  offSucc: number
+  passN: number
+  passEpa: number
+  rushN: number
+  rushEpa: number
+  /** 守備で受けたプレーの数と EPA の合計 */
+  defN: number
+  defEpa: number
+  /** 序盤のダウン（1st・2nd、勝率20〜80%、前後半の残り2分より前）のプレー数とパスの数 */
+  earlyN: number
+  earlyPass: number
+}
+
+export type GameResult = {
+  week: number
+  date: string
+  post: boolean
+  home: string
+  away: string
+  hs: number
+  as: number
+  /** 勝ったチームの、試合中の最も低い勝率（nflverse のモデル。0〜1） */
+  winnerMinWp: number
+  /** 勝ったチームが追った最大の点差 */
+  winnerMaxDeficit: number
+}
+
+export const emptyTeamStat = (): TeamStat => ({
+  g: 0, w: 0, l: 0, t: 0, pf: 0, pa: 0, offN: 0, offEpa: 0, offSucc: 0, passN: 0, passEpa: 0, rushN: 0, rushEpa: 0,
+  defN: 0, defEpa: 0, earlyN: 0, earlyPass: 0,
+})
+
+/** FG の距離（ヤード）の区切り */
+export const FG_BINS: { lo: number; hi: number; label: string }[] = [
+  { lo: 0, hi: 39, label: '39ヤード以下' },
+  { lo: 40, hi: 49, label: '40〜49ヤード' },
+  { lo: 50, hi: 54, label: '50〜54ヤード' },
+  { lo: 55, hi: 99, label: '55ヤード以上' },
+]
 
 // ─── 発見シートの行 ─────────────────────────────────────────────
 
@@ -207,5 +265,106 @@ export function nflDiscoveryLines(files: NflSeasonFile[]): string[] {
       .map((f) => `${f.season} ${pct(f.twoPt.made, f.twoPt.att, 0)}（${f.twoPt.att}回）`)
       .join(' / ')}`,
   )
+  lines.push(...nflSeasonLines(files, head))
+  return lines
+}
+
+const epa = (sum: number, n: number) => (n > 0 ? signed(sum / n, 3) : '—')
+const record = (t: TeamStat) => `${t.w}勝${t.l}敗${t.t ? `${t.t}分` : ''}`
+
+/** チーム・QB・プレーの選び方・FG・試合結果の行（v2 の集計があるときだけ） */
+function nflSeasonLines(files: NflSeasonFile[], head: string): string[] {
+  const lines: string[] = []
+  const last = files[files.length - 1]
+  const ts = last.teamStats
+  if (ts && Object.keys(ts).length >= 20) {
+    const teams = Object.entries(ts).map(([team, t]) => ({ team, ...t }))
+    const fmtOff = (t: (typeof teams)[number]) => `${t.team} ${epa(t.offEpa, t.offN)}（${record(t)}）`
+    const fmtDef = (t: (typeof teams)[number]) => `${t.team} ${epa(t.defEpa, t.defN)}（${record(t)}）`
+    const byOff = [...teams].sort((a, b) => b.offEpa / b.offN - a.offEpa / a.offN)
+    const byDef = [...teams].sort((a, b) => a.defEpa / a.defN - b.defEpa / b.defN)
+    lines.push(
+      `${head} ${last.season}シーズンの攻撃の効率（1プレーあたりのEPA＝そのプレーで期待得点が何点動いたか。パスとランだけ、レギュラーシーズン）: 上位 ${byOff.slice(0, 5).map(fmtOff).join(' / ')} ｜ 下位 ${byOff.slice(-5).reverse().map(fmtOff).join(' / ')}`,
+      `${head} ${last.season}シーズンの守備の効率（相手の1プレーあたりのEPA。低いほど良い）: 上位 ${byDef.slice(0, 5).map(fmtDef).join(' / ')} ｜ 下位 ${byDef.slice(-5).reverse().map(fmtDef).join(' / ')}`,
+    )
+    // 勝敗と得失点差のずれ（運や接戦の強さ）
+    const odd = teams
+      .filter((t) => t.g >= 6 && Math.sign(t.w - t.l) !== 0 && Math.sign(t.pf - t.pa) !== 0 && Math.sign(t.w - t.l) !== Math.sign(t.pf - t.pa))
+      .map((t) => `${t.team} ${record(t)}・得失点差 ${t.pf - t.pa >= 0 ? '+' : ''}${t.pf - t.pa}`)
+    if (odd.length)
+      lines.push(`${head} ${last.season}シーズン、勝ち越し・負け越しと得失点差の符号が逆のチーム（レギュラーシーズン）: ${odd.join(' / ')}`)
+    // 序盤のダウンのパス率
+    const early = teams.filter((t) => t.earlyN >= 100).sort((a, b) => b.earlyPass / b.earlyN - a.earlyPass / a.earlyN)
+    const fmtEarly = (t: (typeof teams)[number]) => `${t.team} ${pct(t.earlyPass, t.earlyN, 0)}（${record(t)}）`
+    if (early.length >= 10)
+      lines.push(
+        `${head} ${last.season}シーズン、序盤のダウン（1st・2nd、勝率20〜80%、前後半の残り2分より前）にパスを選んだ割合: 高い ${early.slice(0, 5).map(fmtEarly).join(' / ')} ｜ 低い ${early.slice(-5).reverse().map(fmtEarly).join(' / ')}`,
+      )
+  }
+  // パスとランの効率、序盤のダウンのパス率（シーズン別）
+  const withStats = files.filter((f) => f.teamStats && Object.keys(f.teamStats).length >= 20)
+  if (withStats.length) {
+    const sum = (f: NflSeasonFile, k: keyof TeamStat) => Object.values(f.teamStats!).reduce((a, t) => a + t[k], 0)
+    lines.push(
+      `${head} 1プレーあたりのEPA（レギュラーシーズン、リーグ全体）: ${withStats
+        .map((f) => `${f.season} パス ${epa(sum(f, 'passEpa'), sum(f, 'passN'))}・ラン ${epa(sum(f, 'rushEpa'), sum(f, 'rushN'))}`)
+        .join(' / ')}`,
+      `${head} 序盤のダウン（1st・2nd、勝率20〜80%）にパスを選んだ割合（リーグ全体）: ${withStats
+        .map((f) => `${f.season} ${pct(sum(f, 'earlyPass'), sum(f, 'earlyN'), 0)}`)
+        .join(' / ')}`,
+    )
+  }
+  // QB
+  if (last.qbs) {
+    const qbs = Object.entries(last.qbs)
+      .filter(([, q]) => q.db >= 200)
+      .map(([name, q]) => ({ name, ...q, per: q.epa / q.db }))
+      .sort((a, b) => b.per - a.per)
+    const fmt = (q: (typeof qbs)[number]) =>
+      `${q.name}（${q.team}）${signed(q.per, 3)}（${q.db}回${q.cpoeN ? `、CPOE ${signed(q.cpoeSum / q.cpoeN)}` : ''}）`
+    if (qbs.length >= 10)
+      lines.push(
+        `${head} ${last.season}シーズンのQB、1ドロップバック（パス・スクランブル・サック）あたりのEPA（200回以上）: 上位 ${qbs.slice(0, 8).map(fmt).join(' / ')} ｜ 下位 ${qbs.slice(-4).reverse().map(fmt).join(' / ')}。CPOE は、パスの難しさから見込まれる成功率を何ポイント上回ったか`,
+      )
+  }
+  // FG の距離
+  const fgFiles = files.filter((f) => f.fgDist)
+  if (fgFiles.length) {
+    const parts = FG_BINS.map((b) => {
+      const per = fgFiles
+        .map((f) => {
+          const c = f.fgDist![b.label]
+          return c && c.att ? `${f.season} ${pct(c.made, c.att, 0)}（${c.att}本）` : null
+        })
+        .filter(Boolean)
+      return `${b.label}: ${per.join(' / ')}`
+    })
+    lines.push(`${head} FG の距離ごとの成功率（シーズン別）: ${parts.join(' ｜ ')}`)
+  }
+  // 試合: 大逆転と直近の試合
+  const all = files.flatMap((f) => (f.results ?? []).map((r) => ({ ...r, season: f.season })))
+  if (all.length) {
+    const fmtGame = (r: (typeof all)[number]) => {
+      const homeWon = r.hs > r.as
+      const [w, l, ws, ls] = homeWon ? [r.home, r.away, r.hs, r.as] : [r.away, r.home, r.as, r.hs]
+      return `${r.season} 第${r.week}週${r.post ? '（プレーオフ）' : ''} ${w} ${ws}-${ls} ${l}（最大${r.winnerMaxDeficit}点差、勝率が最も低いとき ${(r.winnerMinWp * 100).toFixed(1)}%）`
+    }
+    const decided = all.filter((r) => r.hs !== r.as)
+    const lowWp = [...decided].sort((a, b) => a.winnerMinWp - b.winnerMinWp).slice(0, 6)
+    lines.push(`${head} 大逆転（勝ったチームの勝率が最も低かった試合）: ${lowWp.map(fmtGame).join(' / ')}`)
+    const thisSeason = decided.filter((r) => r.season === last.season)
+    if (thisSeason.length) {
+      lines.push(
+        `${head} ${last.season}シーズンの大逆転: ${[...thisSeason].sort((a, b) => a.winnerMinWp - b.winnerMinWp).slice(0, 5).map(fmtGame).join(' / ')}`,
+      )
+      const lastWeek = Math.max(...thisSeason.map((r) => r.week))
+      const recent = all.filter((r) => r.season === last.season && r.week === lastWeek)
+      lines.push(
+        `${head} ${last.season}シーズン第${lastWeek}週の結果: ${recent
+          .map((r) => `${r.away} ${r.as}-${r.hs} ${r.home}（${r.date}${r.hs !== r.as ? `、勝者の最大${r.winnerMaxDeficit}点差・最低勝率 ${(r.winnerMinWp * 100).toFixed(0)}%` : '、引き分け'}）`)
+          .join(' / ')}`,
+      )
+    }
+  }
   return lines
 }

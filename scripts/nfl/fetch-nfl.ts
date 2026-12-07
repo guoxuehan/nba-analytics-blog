@@ -9,6 +9,10 @@
  *   - 逆転: 第4Qの残り時間 × 点差ごとに、リードされていたチームが勝った割合
  *   - 2点コンバージョンとキック（PAT）の成功率
  *   - チーム別: 短い4thダウン（残り1〜2ヤード・敵陣）でギャンブルした割合（ヘッドコーチ名つき）
+ *   - チーム別（v2）: 勝敗・得失点、攻撃と守備の1プレーあたりの EPA、パスとランの EPA、序盤のダウンのパス率
+ *   - QB別（v2）: 1ドロップバックあたりの EPA と CPOE
+ *   - FG の距離ごとの成功率（v2）
+ *   - 試合ごとの結果と、勝ったチームの最低勝率・最大の点差（v2。大逆転を探す）
  *
  * 使い方: npx tsx scripts/nfl/fetch-nfl.ts [--seasons 2018-2026] [--force]
  */
@@ -17,6 +21,7 @@ import * as path from 'path'
 import { gunzipSync } from 'zlib'
 import {
   COMEBACK_TIMES,
+  FG_BINS,
   FIELD_BINS,
   NflSeasonFile,
   YARD_BINS,
@@ -24,11 +29,12 @@ import {
   comebackBin,
   currentNflSeason,
   emptyFourthCell,
+  emptyTeamStat,
 } from '../../lib/nfl'
 
 const OUT_DIR = path.resolve('data', 'nfl')
 const URL = (s: number) => `https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_${s}.csv.gz`
-const VERSION = 1
+const VERSION = 2 // 2: チームの効率・QB・FG の距離・試合結果を足した
 
 // ─── CSV（引用符・改行を含む欄に対応した最小限の読み取り） ─────────────
 
@@ -77,6 +83,10 @@ function aggregate(season: number, text: string): NflSeasonFile {
     twoPt: { att: 0, made: 0 },
     xp: { att: 0, made: 0 },
     teams: {},
+    teamStats: {},
+    qbs: {},
+    fgDist: {},
+    results: [],
   }
   let header: string[] | null = null
   let game: Play[] = []
@@ -108,6 +118,44 @@ function addGame(out: NflSeasonFile, plays: Play[]) {
   out.games++
   if (g.game_date > out.through) out.through = g.game_date
   const post = g.season_type === 'POST'
+
+  // 試合結果と、勝ったチームの最も苦しい場面
+  const hs = num(g.home_score)
+  const as = num(g.away_score)
+  if (!Number.isNaN(hs) && !Number.isNaN(as)) {
+    const homeWon = hs > as
+    let minWp = 1
+    let maxDef = 0
+    for (const p of plays) {
+      const hwp = num(p.home_wp)
+      if (!Number.isNaN(hwp)) minWp = Math.min(minWp, homeWon ? hwp : 1 - hwp)
+      const d = num(p.total_home_score) - num(p.total_away_score)
+      if (!Number.isNaN(d)) maxDef = Math.max(maxDef, homeWon ? -d : d)
+    }
+    out.results!.push({
+      week: num(g.week),
+      date: g.game_date,
+      post,
+      home: g.home_team,
+      away: g.away_team,
+      hs,
+      as,
+      winnerMinWp: hs === as ? 0 : Math.round(minWp * 1000) / 1000,
+      winnerMaxDeficit: hs === as ? 0 : maxDef,
+    })
+    // チームの勝敗・得失点（レギュラーシーズン）
+    if (!post) {
+      for (const [team, pf, pa] of [[g.home_team, hs, as], [g.away_team, as, hs]] as [string, number, number][]) {
+        const t = (out.teamStats![team] ??= emptyTeamStat())
+        t.g++
+        t.pf += pf
+        t.pa += pa
+        if (pf > pa) t.w++
+        else if (pf < pa) t.l++
+        else t.t++
+      }
+    }
+  }
 
   // 逆転: 第4Qの各時点（残り T 秒）の点差。その時点の直前のプレーが終わった後のスコアで見る
   for (const T of COMEBACK_TIMES) {
@@ -141,6 +189,59 @@ function addGame(out: NflSeasonFile, plays: Play[]) {
     if (p.extra_point_attempt === '1' && p.extra_point_result && p.extra_point_result !== 'NA') {
       out.xp.att++
       if (p.extra_point_result === 'good') out.xp.made++
+    }
+
+    // FG の距離
+    if (type === 'field_goal') {
+      const dist = num(p.kick_distance)
+      const b = binOf(FG_BINS, dist)
+      if (b >= 0 && (p.field_goal_result === 'made' || p.field_goal_result === 'missed' || p.field_goal_result === 'blocked')) {
+        const c = (out.fgDist![FG_BINS[b].label] ??= { att: 0, made: 0 })
+        c.att++
+        if (p.field_goal_result === 'made') c.made++
+      }
+    }
+
+    // チームと QB の効率（レギュラーシーズンのパス・ラン。ペナルティで取り消されたプレーは play_type が no_play なので入らない）
+    if (!post && (type === 'pass' || type === 'run')) {
+      const e = num(p.epa)
+      if (!Number.isNaN(e) && p.posteam && p.defteam) {
+        const off = (out.teamStats![p.posteam] ??= emptyTeamStat())
+        const def = (out.teamStats![p.defteam] ??= emptyTeamStat())
+        off.offN++
+        off.offEpa += e
+        if (e > 0) off.offSucc++
+        def.defN++
+        def.defEpa += e
+        if (type === 'pass') {
+          off.passN++
+          off.passEpa += e
+        } else {
+          off.rushN++
+          off.rushEpa += e
+        }
+        const wpe = num(p.wp)
+        const hsr2 = num(p.half_seconds_remaining)
+        if ((p.down === '1' || p.down === '2') && wpe >= 0.2 && wpe <= 0.8 && hsr2 > 120) {
+          off.earlyN++
+          if (type === 'pass') off.earlyPass++
+        }
+        if (p.qb_dropback === '1') {
+          const name = p.passer_player_name || p.rusher_player_name
+          const qe = num(p.qb_epa)
+          if (name && name !== 'NA' && !Number.isNaN(qe)) {
+            const q = (out.qbs![name] ??= { team: p.posteam, db: 0, epa: 0, cpoeSum: 0, cpoeN: 0 })
+            q.team = p.posteam
+            q.db++
+            q.epa += qe
+            const cp = num(p.cpoe)
+            if (!Number.isNaN(cp)) {
+              q.cpoeSum += cp
+              q.cpoeN++
+            }
+          }
+        }
+      }
     }
 
     if (p.down !== '4') continue
@@ -222,7 +323,7 @@ async function main() {
     }
     const text = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf-8')
     const agg = aggregate(season, text)
-    fs.writeFileSync(file, JSON.stringify(agg) + '\n')
+    fs.writeFileSync(file, JSON.stringify(agg, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)) + '\n')
     console.log(`  ${season}: ${agg.games}試合（${agg.through} まで）`)
   }
 }

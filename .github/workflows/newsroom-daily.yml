@@ -89,14 +89,12 @@ jobs:
         run: npx tsx scripts/fetch-nba-data.ts
         continue-on-error: true # 取材に失敗しても、記者は一般テーマで企画を出せる
 
-      # NFL の日（日本時間の火・金）は、NFL の全プレーの集計を最新にしてから企画を出す。
+      # NFL の全プレーの集計を最新にしてから企画を出す（NFL 企画は毎日1本）。
       # 集計のワークフロー（nfl-data.yml）の定時実行は、GitHub の遅れ・間引きで動かないことがあるため（2026-12 は一度も動かず）
-      - name: 🏈 NFL の集計を最新にする（火・金だけ）
+      - name: 🏈 NFL の集計を最新にする
         id: nfl
         continue-on-error: true # 失敗しても、前回の集計で企画を出せる
         run: |
-          dow=$(TZ=Asia/Tokyo date +%u)
-          if [ "$dow" != 2 ] && [ "$dow" != 5 ]; then echo "NFL の日ではないので省きます"; exit 0; fi
           npx tsx scripts/nfl/fetch-nfl.ts
           if [ -n "$(git status --porcelain data/nfl/)" ]; then
             git config user.name "github-actions[bot]"

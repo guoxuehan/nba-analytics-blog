@@ -25,6 +25,10 @@ import {
   todayJST,
 } from './_lib'
 
+/** NFL の企画の採用数（NBA の DAILY_ARTICLE_COUNT とは別枠。2026-12〜 毎日1本） */
+const NFL_DAILY_COUNT = Math.max(0, parseInt(process.env.NFL_DAILY_COUNT || '1', 10) || 0)
+const isNflPitch = (body: string) => /newsroom:category=nfl\b|\*\*カテゴリ\*\*: `nfl`/.test(body)
+
 type Candidate = { number: number; title: string; body: string; author: { login: string }; createdAt: string }
 type Decision = { issue: number; decision: 'approve' | 'reject'; priority: number; note: string }
 
@@ -80,7 +84,7 @@ async function main() {
 
   const recent = await fetchRecentArticles()
   const user = [
-    `今日は ${todayJST()}（日本時間）。採用は最大 ${DAILY_ARTICLE_COUNT} 本。`,
+    `今日は ${todayJST()}（日本時間）。採用は NBA の企画が最大 ${DAILY_ARTICLE_COUNT} 本、NFL の企画（カテゴリ nfl）が別枠で最大 ${NFL_DAILY_COUNT} 本。`,
     'すべての候補について、採用か不採用かを決めること。',
     '',
     '## 直近14日に掲載した記事',
@@ -108,11 +112,15 @@ async function main() {
   })
 
   const byIssue = new Map(decisions.map((d) => [d.issue, d]))
-  // 上限を超えた採用は、優先順位の低いものから不採用扱いにする
-  const approved = decisions
+  // 上限を超えた採用は、優先順位の低いものから不採用扱いにする（NBA と NFL は別枠）
+  const nflIssues = new Set(candidates.filter((c) => isNflPitch(c.body)).map((c) => c.number))
+  const approvedAll = decisions
     .filter((d) => d.decision === 'approve' && candidates.some((c) => c.number === d.issue))
     .sort((a, b) => a.priority - b.priority)
-    .slice(0, DAILY_ARTICLE_COUNT)
+  const approved = [
+    ...approvedAll.filter((d) => !nflIssues.has(d.issue)).slice(0, DAILY_ARTICLE_COUNT),
+    ...approvedAll.filter((d) => nflIssues.has(d.issue)).slice(0, NFL_DAILY_COUNT),
+  ]
   const approvedSet = new Set(approved.map((d) => d.issue))
 
   const summary: string[] = ['### 🧑‍💼 編集長: 審査結果']
