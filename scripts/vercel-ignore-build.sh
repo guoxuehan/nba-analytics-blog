@@ -1,6 +1,10 @@
 #!/bin/bash
 # Vercel の「Ignored Build Step」。終了コード 0 = ビルドしない、1 = ビルドする。
 # デプロイは1回ごとに数十MBの保存容量を使う（無料枠は10GB）。サイトの見た目に関係しない変更ではビルドしない。
+#
+# article/* seo/* import/* claude/* のブランチは vercel.json の git.deploymentEnabled で
+# デプロイそのものを作らない（「キャンセル」のデプロイ・PRへのコメント・通知も出ない）。
+# 下のブランチ判定は、その設定が入る前に作られたブランチ向けの予備として残している。
 
 # 記事PR（article/*）はプレビュー不要。記事は Supabase から表示するので、ブランチのプレビューは記事を映さない
 if [[ "$VERCEL_GIT_COMMIT_REF" == article/* || "$VERCEL_GIT_COMMIT_REF" == seo/* ]]; then
