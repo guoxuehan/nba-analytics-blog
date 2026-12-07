@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: '編集方針',
   description: 'SPORTS ACADEMIAの編集方針、ファクトチェック、AIの利用、訂正についての方針です。',
+  alternates: pageAlternates('/editorial-policy'),
 }
 
 export default function EditorialPolicyPage() {

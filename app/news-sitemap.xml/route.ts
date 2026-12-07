@@ -1,6 +1,7 @@
 import { getPostDate } from '@/lib/posts'
 import { getPublishedPosts } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
+import { isValidSlug } from '@/lib/slug'
 
 // Google ニュース用サイトマップ。直近2日の記事だけを載せる決まりのため、1時間ごとに作り直す
 export const revalidate = 3600
@@ -19,7 +20,7 @@ function escapeXml(s: string): string {
 
 export async function GET() {
   const now = Date.now()
-  const posts = (await getPublishedPosts(100)).filter((p) => now - new Date(getPostDate(p)).getTime() <= MAX_AGE_MS)
+  const posts = (await getPublishedPosts(100)).filter((p) => isValidSlug(p.slug) && now - new Date(getPostDate(p)).getTime() <= MAX_AGE_MS)
 
   const urls = posts
     .map((post) =>

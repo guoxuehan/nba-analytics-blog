@@ -2,12 +2,14 @@
 export const revalidate = 3600
 
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 import { TEAMS, getStandings, type Conference, type Standing } from '@/lib/teams'
 
 export const metadata: Metadata = {
   title: 'NBA全30チーム 順位と記事',
   description: 'NBA全30チームの最新順位と、チームごとの分析記事の一覧です。',
+  alternates: pageAlternates('/teams'),
 }
 
 const CONFERENCES: { key: Conference; label: string }[] = [

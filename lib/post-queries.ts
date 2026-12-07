@@ -2,6 +2,7 @@ import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { getSupabase } from '@/lib/supabase'
 import type { Post, PostDetail } from '@/lib/posts'
+import { isValidSlug } from '@/lib/slug'
 
 /**
  * 記事の読み出し（サーバー専用）
@@ -43,9 +44,15 @@ export const getPublishedList = cache(async (): Promise<TaggedPost[]> => {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const strip = ({ tags: _tags, ...p }: TaggedPost): Post => p
 
-/** サイトマップ用: 公開中の記事と最終更新日時（書き直した記事は更新日時を伝える） */
+/**
+ * サイトマップ用: 公開中の記事と最終更新日時（書き直した記事は更新日時を伝える）。
+ * 読み出しに失敗したときは空の一覧を返さず、エラーにする。
+ * 空のサイトマップが1時間キャッシュされると、全記事がサイトマップから消えたように見えるため
+ * （エラーなら前回作ったサイトマップがそのまま使われる）
+ */
 export async function getPublishedForSitemap(limit = 1000): Promise<{ slug: string; published_at: string | null; created_at: string; updated_at?: string | null }[]> {
-  return (await getPublishedList()).slice(0, limit)
+  const now = new Date().toISOString()
+  return (await fetchList()).filter((p) => p.published_at && p.published_at <= now).slice(0, limit)
 }
 
 export async function getPublishedPosts(limit = 20): Promise<Post[]> {
@@ -99,11 +106,14 @@ const fetchPost = unstable_cache(
   { revalidate: LIST_SECONDS, tags: ['posts'] },
 )
 
-/** 記事1本（本文つき）。メタデータと本文の描画で2回呼ばれても、読み出しは1回 */
+/**
+ * 記事1本（本文つき）。メタデータと本文の描画で2回呼ばれても、読み出しは1回。
+ * 記事がないときだけ null（→ 404）。データベースの読み出しエラーは投げ直す。
+ * 以前はエラーも null にしていたため、一時的な障害で実在する記事が 404 になり、
+ * その 404 が10分キャッシュされて Search Console に「見つかりませんでした（404）」と出ていた。
+ * エラーにすれば、前回作ったページがそのまま使われ、次のアクセスで作り直される
+ */
 export const getPostBySlug = cache(async (slug: string): Promise<PostDetail | null> => {
-  try {
-    return await fetchPost(slug)
-  } catch {
-    return null
-  }
+  if (!isValidSlug(slug)) return null
+  return await fetchPost(slug)
 })

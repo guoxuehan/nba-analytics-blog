@@ -5,7 +5,14 @@ import { getPublishedPosts } from '@/lib/post-queries'
 import { HeroArticle } from '@/app/components/HeroArticle'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
 import { CategorySection } from '@/app/components/CategorySection'
+import type { Metadata } from 'next'
 import { SITE_URL } from '@/lib/constants'
+import { pageAlternates } from '@/lib/seo'
+
+// タイトル・説明はレイアウトの既定値を使い、canonical だけ指定する
+export const metadata: Metadata = {
+  alternates: pageAlternates('/'),
+}
 
 // ─── スケルトン（Suspense フォールバック） ────────────────────
 

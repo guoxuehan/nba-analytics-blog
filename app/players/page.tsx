@@ -2,12 +2,14 @@
 export const revalidate = 3600
 
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 import { PLAYERS, getPlayerArticleCounts } from '@/lib/players'
 
 export const metadata: Metadata = {
   title: 'NBA注目選手の分析記事',
   description: '八村塁、ルカ・ドンチッチ、ウェンバンヤマなど、NBA注目選手ごとの分析記事の一覧です。',
+  alternates: pageAlternates('/players'),
 }
 
 export default async function PlayersPage() {
