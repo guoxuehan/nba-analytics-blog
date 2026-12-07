@@ -15,6 +15,8 @@ const JOBS: Record<string, { workflow: string; inputs?: Record<string, string> }
   viz: { workflow: 'viz-play-by-play.yml' },
   // 朝会（記者 → 編集長）
   meeting: { workflow: 'newsroom-daily.yml', inputs: { scheduled: 'true' } },
+  // 試合速報（日本時間の昼前に1回起動すれば、その日の試合が終わるまで見続ける）
+  flash: { workflow: 'newsroom-game-flash.yml', inputs: { dry_run: 'false' } },
 }
 
 const REPO = process.env.GITHUB_DISPATCH_REPO ?? 'guoxuehan/nba-analytics-blog'
