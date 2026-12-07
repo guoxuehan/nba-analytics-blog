@@ -69,6 +69,12 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: npx tsx scripts/newsroom/social.ts
 
+      # SNS のフォロワー数を1日1回記録する（その日の記録があれば何もしない。失敗しても投稿は止めない）
+      - name: 📈 フォロワー数を記録
+        if: steps.gate.outputs.skip != 'true' && !inputs.dry_run && !inputs.buffer_check
+        continue-on-error: true
+        run: npx tsx scripts/newsroom/followers.ts
+
       # 新しい記事の告知を投稿した（＝記事が公開された）ら、Google にサイトマップを送り直して早く見に来てもらう（SEO点検 #206）
       - name: 🗺 サイトマップを Google に送り直す
         if: steps.gate.outputs.skip != 'true' && steps.post.outputs.posted_new != '' && steps.post.outputs.posted_new != '0' && !inputs.dry_run && !inputs.buffer_check

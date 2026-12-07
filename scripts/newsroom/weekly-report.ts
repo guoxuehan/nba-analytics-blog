@@ -13,6 +13,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { MODEL, logUsageSummary } from '../auto-generate'
 import { fetchAnalytics } from './analytics'
+import { followerFacts } from './followers'
 import { LABELS, appendSummary, callJson, closeOlderIssues, createIssue, ensureLabels, gh, ghJson, loadPersona, todayJST } from './_lib'
 
 const DAYS = 7
@@ -152,6 +153,15 @@ async function main() {
   }
   facts.push(...monetization)
 
+  // ── SNS のフォロワー（記録 Issue から）──
+  let followers: { facts: string[]; section: string[] } = { facts: [], section: [] }
+  try {
+    followers = followerFacts(DAYS)
+  } catch (err) {
+    console.warn(`⚠️ フォロワー数の記録を読めませんでした: ${err instanceof Error ? err.message : err}`)
+  }
+  facts.push(...followers.facts)
+
   console.log('📊 経営企画: 集計\n' + facts.map((f) => `  ${f}`).join('\n'))
 
   const insight = await callJson<Insight>({
@@ -202,6 +212,7 @@ async function main() {
     '## 来週のアクション',
     list(insight.actions),
     '',
+    ...followers.section,
     ...(analytics?.ga?.topPages.length
       ? [
           '## よく読まれた記事（GA4・今週）',
