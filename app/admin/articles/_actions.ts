@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { getSupabaseAdmin } from '@/lib/supabase-admin'
 import { requireAdminAuth } from '@/lib/admin-auth'
+import { isValidSlug } from '@/lib/slug'
 
 // ─── 型 ───────────────────────────────────────────────────────
 
@@ -80,8 +81,15 @@ export async function getAdminArticle(id: string): Promise<ArticleFormData | nul
 
 // ─── 保存（新規 or 更新） ─────────────────────────────────────
 
-export async function saveArticleAction(data: ArticleFormData): Promise<SaveResult> {
+export async function saveArticleAction(input: ArticleFormData): Promise<SaveResult> {
   await requireAdminAuth()
+
+  // 前後の空白を除いて、形を確かめる。先頭に空白が入った slug の記事は開けず、
+  // サイトマップ経由で Search Console に 404 として出ていた
+  const data = { ...input, slug: input.slug.trim() }
+  if (!isValidSlug(data.slug)) {
+    return { error: 'slug は英小文字・数字・ハイフンだけで指定してください（例: lakers-doncic-trade-impact）' }
+  }
 
   const now = new Date().toISOString()
 

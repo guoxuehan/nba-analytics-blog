@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 import { logUsageSummary } from '../auto-generate'
 import { VALID_CATEGORIES } from '../auto-publish'
 import { ARTICLES_DIR, ArticleFile, appendSummary, gh, readArticle } from './_lib'
+import { isValidSlug } from '../../lib/slug'
 
 const THUMBNAILS_DIR = path.resolve('public', 'images', 'thumbnails')
 import { promote } from './marketer'
@@ -38,10 +39,17 @@ async function main() {
     return
   }
   const articles: ArticleFile[] = []
+  const failures: string[] = []
   for (const f of fs.readdirSync(ARTICLES_DIR).filter((f) => f.endsWith('.md')).sort()) {
     const a = readArticle(path.join(ARTICLES_DIR, f))
     if (!a || !a.meta.slug || !a.meta.title || !VALID_CATEGORIES.includes(a.meta.category)) {
       console.warn(`⚠️  ${f}: frontmatter が不正なためスキップ`)
+      continue
+    }
+    // 空白入りなど壊れた slug で公開すると、記事が開けず 404 になる
+    if (!isValidSlug(a.meta.slug)) {
+      console.warn(`⚠️  ${f}: slug「${a.meta.slug}」が不正な形式のためスキップ`)
+      failures.push(a.meta.slug)
       continue
     }
     articles.push(a)
@@ -65,7 +73,6 @@ async function main() {
 
   const inserted: { article: ArticleFile; publishedAt: string }[] = []
   const updated: string[] = []
-  const failures: string[] = []
   for (const a of articles) {
     const { meta, body } = a
     const row = bySlug.get(meta.slug)

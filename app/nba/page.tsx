@@ -1,6 +1,7 @@
 export const revalidate = 600 // 10分（記事の一覧のキャッシュと同じ）
 
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 import { getPublishedPosts } from '@/lib/post-queries'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
@@ -11,6 +12,7 @@ import { ArticleGrid } from '@/app/components/ArticleGrid'
 export const metadata: Metadata = {
   title: 'NBA — COURT VISION',
   description: 'NBAを、仮説と数字で解く連載「COURT VISION」。選手分析、チーム分析、戦術、データの記事と、今季の全試合の試合経過から作った図。',
+  alternates: pageAlternates('/nba'),
 }
 
 const LINKS = [

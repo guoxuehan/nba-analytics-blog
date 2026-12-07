@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: '編集部について',
   description: 'SPORTS ACADEMIAの編集部の体制と、記事ができるまでの流れを紹介します。',
+  alternates: pageAlternates('/about'),
 }
 
 const DESKS = [

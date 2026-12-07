@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import { getPostDate } from '@/lib/posts'
 import { getPublishedForSitemap } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
+import { isValidSlug } from '@/lib/slug'
 import { TEAMS } from '@/lib/teams'
 import { PLAYERS } from '@/lib/players'
 
@@ -11,8 +12,25 @@ export const revalidate = 3600
 
 const CATEGORIES = ['player_analysis', 'team_analysis', 'tactics', 'data', 'nfl']
 
+/**
+ * 公開記事の一覧。デプロイ後の作り直しで読み出しに失敗したときはエラーにして、前回のサイトマップを使い続ける
+ * （空の一覧で作り直すと、全記事がサイトマップから消えたように見えるため）。
+ * ビルド中だけは、データベースに届かなくてもデプロイが止まらないよう、記事なしで作る（次の作り直しで記事が入る）
+ */
+async function loadPosts() {
+  try {
+    return await getPublishedForSitemap(1000)
+  } catch (e) {
+    if (process.env.NEXT_PHASE === 'phase-production-build') {
+      console.warn(`⚠️  サイトマップ: 記事の読み出しに失敗したため、記事なしで作ります（${e instanceof Error ? e.message : e}）`)
+      return []
+    }
+    throw e
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPublishedForSitemap(1000)
+  const posts = await loadPosts()
 
   const staticPages: MetadataRoute.Sitemap = [
     {
@@ -62,7 +80,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ]
 
-  const articlePages: MetadataRoute.Sitemap = posts.map((post) => ({
+  // slug が壊れた記事（先頭に空白が入ったものなど）は開けないので、サイトマップに載せない。
+  // 載せると Search Console に「送信された URL が見つかりませんでした（404）」と出る
+  const articlePages: MetadataRoute.Sitemap = posts.filter((post) => isValidSlug(post.slug)).map((post) => ({
     url: `${SITE_URL}/articles/${post.slug}`,
     // 書き直した記事は更新日時を伝える（公開日時より新しいとき）
     lastModified: new Date(

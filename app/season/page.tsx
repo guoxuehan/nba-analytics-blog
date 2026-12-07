@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import Link from 'next/link'
 import { unstable_cache } from 'next/cache'
 import { getSupabase } from '@/lib/supabase'
@@ -19,6 +20,7 @@ const SEASON = (possessions as { season: string }).season
 export const metadata: Metadata = {
   title: `データで見るNBA ${SEASON}シーズン`,
   description: `NBA ${SEASON}シーズンの全試合の試合経過を集計。攻撃の何%が0点で終わるか、第4Qの何点差なら逆転されないか、試合はいつ決まるか、得点はどの時間帯に入るかを、毎日更新の図で示す。`,
+  alternates: pageAlternates('/season'),
 }
 
 // ─── 図ごとの「答え」（その日のデータから計算） ─────────────────

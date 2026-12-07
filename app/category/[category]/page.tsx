@@ -1,6 +1,7 @@
 export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
 
 import type { Metadata } from 'next'
+import { pageAlternates } from '@/lib/seo'
 import { notFound } from 'next/navigation'
 import { getPostsByCategory } from '@/lib/post-queries'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
@@ -28,6 +29,7 @@ export async function generateMetadata({
   return {
     title: meta.label,
     description: meta.description,
+    alternates: pageAlternates(`/category/${category}`),
   }
 }
 
