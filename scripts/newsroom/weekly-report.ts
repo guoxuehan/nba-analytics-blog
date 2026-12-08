@@ -14,7 +14,7 @@ import { createClient } from '@supabase/supabase-js'
 import { MODEL, logUsageSummary } from '../auto-generate'
 import { fetchAnalytics } from './analytics'
 import { followerFacts } from './followers'
-import { LABELS, appendSummary, callJson, closeOlderIssues, createIssue, ensureLabel, ensureLabels, gh, ghJson, loadPersona, todayJST } from './_lib'
+import { LABELS, appendSummary, callJson, closeOlderIssues, createIssue, ensureLabel, ensureLabels, ghJson, loadPersona, todayJST } from './_lib'
 
 const DAYS = 7
 /** AdSense を申請する目安の月間PV（経営企画の方針。.claude/agents/strategist.md と合わせる） */
