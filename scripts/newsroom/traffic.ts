@@ -23,7 +23,7 @@ async function main() {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dateRanges: [range], ...body }),
+      body: JSON.stringify({ dateRanges: [range], ...body }), // body に dateRanges があればそちらが優先
     })
     const json = (await res.json()) as GaReport & { error?: { message?: string } }
     if (!res.ok) throw new Error(`${res.status} ${json.error?.message ?? ''}`)
@@ -66,6 +66,27 @@ async function main() {
   await breakdown('country', '国')
   await breakdown('deviceCategory', '端末', 3)
   await breakdown('landingPagePlusQueryString', '入口ページ', 5)
+
+  // PV がいちばん多い日の内訳（少数のセッションが大量に見たのか、多くの人が来たのか）
+  const peak = [...daily].sort((a, b) => met(b, 1) - met(a, 1))[0]
+  if (peak) {
+    const d = dim(peak, 0)
+    const day = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`
+    const pv = async (dims: string[], label: string, top = 12) => {
+      const rows = await run({
+        dateRanges: [{ startDate: day, endDate: day }],
+        dimensions: dims.map((name) => ({ name })),
+        metrics: [{ name: 'screenPageViews' }, { name: 'activeUsers' }, { name: 'userEngagementDuration' }],
+        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+        limit: top,
+      })
+      out.push('', `### ${day} の PV の内訳: ${label}（PV / ユーザー / エンゲージ秒の合計）`)
+      for (const r of rows) out.push(`- ${dims.map((_, i) => dim(r, i)).join(' / ')}: ${met(r, 0)} / ${met(r, 1)} / ${met(r, 2).toFixed(0)}`)
+    }
+    await pv(['country', 'city', 'browser', 'operatingSystem', 'sessionSourceMedium'], '誰が')
+    await pv(['hour'], '時間帯（プロパティの時刻）', 24)
+    await pv(['pagePath'], 'ページ', 20)
+  }
 
   const text = out.join('\n')
   console.log(text)
