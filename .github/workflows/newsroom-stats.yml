@@ -2,6 +2,7 @@ name: "経営企画: 記事ごとの PV・サイトマップ送信"
 
 # 手動実行。結果は実行のサマリーに出る
 #   views   … 記事ごとの PV（GA4）を一覧にする
+#   traffic … アクセスの急増・急減の切り分け（日別 × 参照元・国・端末・入口ページ）
 #   sitemap … Search Console にサイトマップを送信する（記事をまとめて非公開にした・書き直したあと）
 on:
   workflow_dispatch:
@@ -9,7 +10,7 @@ on:
       task:
         description: 'やること'
         type: choice
-        options: [views, sitemap]
+        options: [views, traffic, sitemap]
         default: views
       days:
         description: '集計する日数（views のとき）'
@@ -39,6 +40,11 @@ jobs:
       - name: 📊 記事ごとの PV
         if: inputs.task == 'views'
         run: npx tsx scripts/newsroom/article-views.ts
+      - name: 📈 アクセスの切り分け
+        if: inputs.task == 'traffic'
+        env:
+          DAYS: ${{ inputs.days == '90' && '14' || inputs.days }}
+        run: npx tsx scripts/newsroom/traffic.ts
       - name: 🗺 サイトマップを送信
         if: inputs.task == 'sitemap'
         run: npx tsx scripts/newsroom/submit-sitemap.ts
