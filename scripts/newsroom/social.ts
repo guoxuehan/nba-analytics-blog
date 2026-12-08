@@ -425,7 +425,7 @@ async function main() {
     console.log('📣 SNS の認証情報が未設定のため、自動投稿はスキップします')
     return
   }
-  // X の API を直接使うときは費用がかかるので、既定は1日1本。Buffer 経由か Bluesky だけなら毎日の記事数（3本）まで
+  // X の API を直接使うときは費用がかかるので、既定は1日1本。Buffer 経由か Bluesky だけなら毎日の記事数まで（ワークフローで 4 を指定: NBA 3本 + NFL 1本）
   const usesX = channels.some((c) => c.name === 'X') && !process.env.BUFFER_API_KEY
   const dailyLimit = Math.max(0, parseInt(process.env.SOCIAL_DAILY_POST_LIMIT || (usesX ? '1' : '3'), 10))
   if (!DRY_RUN) ensureLabels()

@@ -41,7 +41,8 @@ jobs:
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
       BUFFER_CHECK: ${{ inputs.buffer_check && '1' || '' }}
-      SOCIAL_DAILY_POST_LIMIT: ${{ vars.SOCIAL_DAILY_POST_LIMIT }}
+      # 1日の告知の上限。記事は NBA 3本 + NFL 1本 = 4本/日なので 4（リポジトリ変数より優先）
+      SOCIAL_DAILY_POST_LIMIT: '4'
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
     steps:
       - name: 投稿先が未設定なら終了
