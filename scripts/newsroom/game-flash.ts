@@ -11,6 +11,8 @@
  * - 投稿した試合は、その日の記録 Issue「[試合速報] YYYY-MM-DD」（ラベル: マーケ:試合速報）に残し、二重に投稿しない
  * - DRY_RUN=1 なら投稿せずに表示だけする。FLASH_DATE=YYYYMMDD（カンマ区切りで複数）で、米国の日付の試合を指定できる（確認用）
  * - このスクリプトを変える PR では、直近7日の試合で DRY_RUN が自動で走る（ESPN は手元の環境から読めないため）
+ * - 見続けるとき（FLASH_LOOP=1）は、1回の実行を FLASH_SLICE_MIN 分（既定50分）で区切り、次の実行を自分で起動して引き継ぐ。
+ *   1本の長い実行だと、GitHub の実行環境が途中で落ちたとき（2026-12-09 に約3時間で落ちた）に、その日の残りの試合がすべて抜け、ログも消えるため
  *
  * 使い方: npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/game-flash.ts
  */
@@ -71,11 +73,19 @@ type Summary = {
   plays?: Play[]
 }
 
+/** ESPN の1回の読み込みを待つ上限。応答が返らないまま見続けるのが止まらないようにする */
+const FETCH_TIMEOUT_MS = 30_000
+
 async function getJson<T>(url: string): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { headers: HEADERS })
-    if (res.ok) return (await res.json()) as T
-    if (attempt >= 3 || res.status === 404) throw new Error(`${res.status} ${url}`)
+    try {
+      const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+      if (res.ok) return (await res.json()) as T
+      if (attempt >= 3 || res.status === 404) throw new Error(`${res.status} ${url}`)
+    } catch (err) {
+      // 時間切れ・接続の切断も、3回までは読み直す
+      if (attempt >= 3 || (err instanceof Error && err.message.endsWith(url))) throw err
+    }
     await new Promise((r) => setTimeout(r, 1000 * attempt))
   }
 }
@@ -396,6 +406,21 @@ async function runDate(date: string): Promise<boolean> {
   return allDone
 }
 
+/** 同じワークフローを投稿ありで起動する。同時に動くのは1本だけなので、次の実行はこの実行が終わる（または落ちる）まで待つ */
+function relayNext(dates: string[]): boolean {
+  if (process.env.GITHUB_ACTIONS !== 'true') return false
+  const args = ['workflow', 'run', 'newsroom-game-flash.yml', '--ref', process.env.GITHUB_REF_NAME || 'master', '-f', 'dry_run=false']
+  if (process.env.FLASH_DATE) args.push('-f', `date=${dates.join(',')}`)
+  try {
+    gh(args)
+    console.log('次の実行を起動しました（この実行が終わったら動きます）')
+    return true
+  } catch (err) {
+    console.warn(`  ⚠️  次の実行を起動できませんでした。この実行で見続けます: ${err instanceof Error ? err.message : err}`)
+    return false
+  }
+}
+
 async function main() {
   // FLASH_DATE はカンマ区切りで複数の日付を指定できる（DRY_RUN での確認用）
   const dates = (process.env.FLASH_DATE || usDateYesterdayJST()).split(',').map((d) => d.trim()).filter(Boolean)
@@ -412,8 +437,12 @@ async function main() {
     console.log(`日本時間 ${jstHour()} 時。速報を出す時間帯（9〜${untilHour}時）の外なので何もしません`)
     return
   }
-  // GitHub のジョブは6時間で打ち切られるので、その前に自分で終える
-  const deadline = Date.now() + 340 * 60 * 1000
+  // 1回の実行は FLASH_SLICE_MIN 分で区切り、次の実行に引き継ぐ（次の実行は、この実行が終わるか落ちるまで待つ）。
+  // 次の実行を起動できなかったときは、これまでどおり1本で見続ける（GitHub のジョブは6時間で打ち切られるので、その前に自分で終える）
+  const sliceMin = Math.max(10, parseInt(process.env.FLASH_SLICE_MIN || '50', 10) || 50)
+  const sliceDeadline = Date.now() + sliceMin * 60 * 1000
+  const hardDeadline = Date.now() + 340 * 60 * 1000
+  let relayed = false
   for (;;) {
     let finished = true
     for (const date of dates) {
@@ -429,8 +458,14 @@ async function main() {
       console.log('その日の試合はすべて終わりました')
       return
     }
-    if (jstHour() >= untilHour || Date.now() > deadline) {
-      console.log(`日本時間 ${untilHour} 時を過ぎた（または実行時間の上限が近い）ので終わります`)
+    if (jstHour() >= untilHour) {
+      console.log(`日本時間 ${untilHour} 時を過ぎたので終わります`)
+      return
+    }
+    // まだ終わっていない試合があるので、この実行が落ちても続くように、次の実行を先に起動しておく
+    if (!relayed) relayed = relayNext(dates)
+    if (Date.now() + 10 * 60 * 1000 > (relayed ? sliceDeadline : hardDeadline)) {
+      console.log(relayed ? 'この回の持ち時間が終わるので、次の実行に引き継ぎます' : '実行時間の上限が近いので終わります')
       return
     }
     console.log(`（${new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(11, 16)} JST）10分後にもう一度見ます`)
