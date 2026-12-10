@@ -5,6 +5,8 @@ name: "マーケ: 試合速報"
 # （2026-12-07 は5回とも動かず、朝会の予備の実行は約8時間遅れ）ため、主な起動は Claude Code の定時タスク
 # （dry_run=false で手動起動）にする。動いたら、その日の試合が終わるか日本時間17時になるまで10分ごとに見続ける。
 # 後から動いた実行は、前の実行が終わるのを待ってから動き、投稿済みの記録を見て何もせずに終わる。
+# 1回の実行は50分で区切り、まだ試合が残っていれば次の実行を自分で起動して引き継ぐ（2026-12-09 に1本の長い実行が
+# 約3時間で GitHub 側の都合で落ち、残りの試合の速報がすべて抜けたため。落ちても、待っている次の実行が続きを見る）。
 # 投稿先は SNS 自動投稿と同じ（Bluesky / Buffer 経由の X）。どれも未設定なら何もしない。
 on:
   schedule:
@@ -30,13 +32,14 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: write # 次の実行を起動するため
   contents: read
   issues: write
 
 jobs:
   flash:
     runs-on: ubuntu-latest
-    timeout-minutes: 355 # 見続けるため（ジョブの上限は6時間。スクリプトは340分で自分で終える。公開リポジトリなので Actions の時間は無料）
+    timeout-minutes: 355 # 次の実行を起動できなかったときは1本で見続けるため（ジョブの上限は6時間。スクリプトは340分で自分で終える。公開リポジトリなので Actions の時間は無料）
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BLUESKY_HANDLE: ${{ vars.BLUESKY_HANDLE }}
