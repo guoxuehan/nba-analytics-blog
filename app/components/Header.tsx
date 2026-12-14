@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useSyncExternalStore } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useTheme } from 'next-themes'
 
 const NAV_ITEMS = [
@@ -12,6 +13,71 @@ const NAV_ITEMS = [
   { label: 'NBA チーム', href: '/teams' },
   { label: 'NBA 選手', href: '/players' },
 ]
+
+// スマホの上部に出すリーグ切り替えタブ。
+// 行き先は今ある一覧ページ（トップ・/nba・/category/nfl）なので、新しいURLは増えない
+// （どれも index で自己 canonical 済み。タグページの noindex には触れない）
+const LEAGUE_TABS = [
+  { key: 'all', label: 'すべて', href: '/' },
+  { key: 'nba', label: 'NBA', href: '/nba' },
+  { key: 'nfl', label: 'NFL', href: '/category/nfl' },
+] as const
+
+type LeagueKey = (typeof LEAGUE_TABS)[number]['key']
+
+const NBA_PATH_PREFIXES = [
+  '/nba',
+  '/season',
+  '/teams',
+  '/players',
+  '/category/player_analysis',
+  '/category/team_analysis',
+  '/category/tactics',
+  '/category/data',
+]
+
+/** いまのページがどのタブに当たるか（記事ページなどは該当なし） */
+function activeLeague(pathname: string): LeagueKey | null {
+  if (pathname === '/') return 'all'
+  if (pathname === '/category/nfl' || pathname.startsWith('/category/nfl/')) return 'nfl'
+  if (NBA_PATH_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return 'nba'
+  return null
+}
+
+function LeagueTabs() {
+  const pathname = usePathname() ?? '/'
+  if (pathname.startsWith('/admin')) return null
+  const active = activeLeague(pathname)
+
+  return (
+    <nav className="md:hidden border-t border-border" aria-label="リーグの切り替え">
+      <ul className="container-content grid grid-cols-3">
+        {LEAGUE_TABS.map((tab) => {
+          const isActive = tab.key === active
+          return (
+            <li key={tab.key}>
+              <Link
+                href={tab.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex items-center justify-center py-2.5 text-[13px] font-bold uppercase tracking-wider transition-colors duration-150 ${
+                  isActive ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`absolute bottom-0 left-3 right-3 h-[2px] bg-accent transition-transform duration-200 ease-out ${
+                    isActive ? 'scale-x-100' : 'scale-x-0'
+                  }`}
+                  aria-hidden="true"
+                />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
 
 // ─── アイコン（インライン SVG） ─────────────────────────────
 
@@ -170,6 +236,9 @@ export function Header() {
           </button>
         </div>
       </div>
+
+      {/* リーグ切り替えタブ（モバイルのみ・ヘッダーと一緒に上部に固定） */}
+      <LeagueTabs />
 
       {/* モバイルメニュー（スライドダウン） */}
       <div
