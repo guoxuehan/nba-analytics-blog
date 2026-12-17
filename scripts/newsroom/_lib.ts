@@ -313,6 +313,21 @@ export function describeRecent(recent: { title: string; category?: string }[]): 
   ]
 }
 
+/**
+ * リポジトリにある記事（校閲を通った公開記事）のタイトルすべて。
+ * 編集長は「同じ問いの記事がすでにあれば不採用」と判断するので、記者にも同じ一覧を渡す
+ * （2026-12: 記者が直近14日しか見ておらず、古い記事と同じ NBA 企画を出し続けて全部不採用になっていた）
+ */
+export function allPublishedTitles(): string[] {
+  if (!fs.existsSync(ARTICLES_DIR)) return []
+  return fs
+    .readdirSync(ARTICLES_DIR)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => readArticle(path.join(ARTICLES_DIR, f))?.meta.title)
+    .filter((t): t is string => !!t)
+    .sort()
+}
+
 export function todayJST(): string {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().split('T')[0]
 }
