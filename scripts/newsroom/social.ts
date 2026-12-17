@@ -351,6 +351,26 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
 }
 
 // ═══ 配信 ══════════════════════════════════════════════════════════════
+const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+/**
+ * GitHub の一時的なエラー（GraphQL の "Something went wrong" など）で1回落ちても処理を止めないよう、gh を数回やり直す。
+ * 12/15 は投稿後のコメントが一時エラーで落ち、配信Issueが「配信待ち」のまま残って次の実行で二重投稿になった
+ */
+export function ghRetry(run: () => string, waits = [5_000, 15_000]): string {
+  for (let i = 0; ; i++) {
+    try {
+      return run()
+    } catch (err) {
+      if (i >= waits.length) throw err
+      console.warn(`  ⚠️  gh が失敗したのでやり直します（${i + 1}回目）: ${err instanceof Error ? err.message.split('\n')[0] : err}`)
+      sleepSync(waits[i])
+    }
+  }
+}
+const ghR = (args: string[]) => ghRetry(() => gh(args))
+const commentR = (num: number, body: string) => ghRetry(() => (commentIssue(num, body), ''))
+
 function parsePromo(body: string): { slug: string; text: string } | null {
   const slug = body.match(/\/articles\/([a-z0-9-]+)/)?.[1]
   const text = body.match(/```text\r?\n([\s\S]*?)\r?\n```/)?.[1]?.trim()
@@ -499,6 +519,17 @@ async function main() {
       continue
     }
 
+    // 投稿の前に「配信待ち」を外して「要確認」にしておく（予約）。投稿のあとの処理が落ちても、次の実行で同じ記事を二重に投稿しない
+    try {
+      ghR(['issue', 'edit', String(issue.number), '--remove-label', LABELS.promo, '--add-label', LABELS.needsHuman])
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.split('\n')[0] : String(err)
+      console.error(`❌ #${issue.number} 配信Issueのラベルを変えられないので、投稿せずに次の実行に回します: ${msg}`)
+      summary.push(`- ⏭ #${issue.number} ラベルを変えられず投稿を見送り（次の実行で再挑戦）`)
+      process.exitCode = 1
+      continue
+    }
+
     const results: string[] = []
     const errors: string[] = []
     for (const channel of channels) {
@@ -509,35 +540,44 @@ async function main() {
         errors.push(`${channel.name}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
-
-    if (errors.length === 0) {
-      commentIssue(issue.number, `📣 **投稿しました**\n\n${results.map((r) => `- ${r}`).join('\n')}`)
-      gh(['issue', 'edit', String(issue.number), '--remove-label', LABELS.promo, '--add-label', LABELS.posted])
-      gh(['issue', 'close', String(issue.number), '--reason', 'completed'])
-      summary.push(`- #${issue.number} ${issue.title}\n${results.map((r) => `  - ${r}`).join('\n')}`)
-    } else {
-      // 一部だけ成功した場合も、二重投稿を避けるため再試行はしない
-      commentIssue(
-        issue.number,
-        [
-          '📣 **自動投稿に失敗しました**',
-          ...(results.length ? ['', '成功:', ...results.map((r) => `- ${r}`)] : []),
-          '',
-          '失敗:',
-          '```',
-          ...errors,
-          '```',
-          '',
-          `直したら \`${LABELS.promo}\` を付け直すと再挑戦します（成功済みの投稿先にも再投稿されるので、その場合は手動で投稿してください）。`,
-        ].join('\n'),
-      )
-      gh(['issue', 'edit', String(issue.number), '--remove-label', LABELS.promo, '--add-label', LABELS.needsHuman])
-      summary.push(`- ❌ #${issue.number} ${errors.join(' / ')}`)
-      process.exitCode = 1 // 失敗を通知で気づけるようにする
-    }
     errors.forEach((e) => console.error(`❌ #${issue.number} ${e}`))
     results.forEach((r) => console.log(`📣 #${issue.number} ${r}`))
     if (results.length > 0 && !issue.body.includes(REPROMOTE_MARK)) postedNew++
+
+    // ここから先が落ちても、Issue は「要確認」のまま残る（再投稿はされない）。残りの配信は続ける
+    try {
+      if (errors.length === 0) {
+        commentR(issue.number, `📣 **投稿しました**\n\n${results.map((r) => `- ${r}`).join('\n')}`)
+        ghR(['issue', 'edit', String(issue.number), '--remove-label', LABELS.needsHuman, '--add-label', LABELS.posted])
+        ghR(['issue', 'close', String(issue.number), '--reason', 'completed'])
+        summary.push(`- #${issue.number} ${issue.title}\n${results.map((r) => `  - ${r}`).join('\n')}`)
+      } else {
+        // 一部だけ成功した場合も、二重投稿を避けるため再試行はしない（ラベルは投稿前に「要確認」にしてある）
+        commentR(
+          issue.number,
+          [
+            '📣 **自動投稿に失敗しました**',
+            ...(results.length ? ['', '成功:', ...results.map((r) => `- ${r}`)] : []),
+            '',
+            '失敗:',
+            '```',
+            ...errors,
+            '```',
+            '',
+            `直したら \`${LABELS.promo}\` を付け直すと再挑戦します（成功済みの投稿先にも再投稿されるので、その場合は手動で投稿してください）。`,
+          ].join('\n'),
+        )
+        summary.push(`- ❌ #${issue.number} ${errors.join(' / ')}`)
+        process.exitCode = 1 // 失敗を通知で気づけるようにする
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.split('\n')[0] : String(err)
+      console.error(`❌ #${issue.number} 投稿のあとの記録に失敗（Issue は「要確認」のまま、再投稿はしません）: ${msg}`)
+      summary.push(
+        `- ⚠️ #${issue.number} 投稿のあとの記録に失敗（「要確認」のまま）\n${[...results, ...errors].map((r) => `  - ${r}`).join('\n')}`,
+      )
+      process.exitCode = 1
+    }
   }
   // 新しい記事の告知を投稿した（＝記事が公開された）ことを、続くステップ（サイトマップの再送信）に伝える
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `posted_new=${postedNew}\n`)
