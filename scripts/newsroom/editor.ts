@@ -6,12 +6,10 @@
  * 採用数の上限は DAILY_ARTICLE_COUNT
  */
 import { EDITOR_MODEL, fetchRecentArticles, logUsageSummary } from '../auto-generate'
-import * as fs from 'fs'
-import * as path from 'path'
 import {
-  ARTICLES_DIR,
   DAILY_ARTICLE_COUNT,
   LABELS,
+  allPublishedTitles,
   appendSummary,
   callJson,
   commentIssue,
@@ -21,7 +19,6 @@ import {
   gh,
   ghJson,
   loadPersona,
-  readArticle,
   todayJST,
 } from './_lib'
 
@@ -58,17 +55,6 @@ const DECISION_SCHEMA = {
 }
 
 const isBot = (login: string) => login.endsWith('[bot]') || login === 'github-actions'
-
-/** リポジトリにある記事（校閲を通った公開記事）のタイトルすべて */
-function allPublishedTitles(): string[] {
-  if (!fs.existsSync(ARTICLES_DIR)) return []
-  return fs
-    .readdirSync(ARTICLES_DIR)
-    .filter((f) => f.endsWith('.md'))
-    .map((f) => readArticle(path.join(ARTICLES_DIR, f))?.meta.title)
-    .filter((t): t is string => !!t)
-    .sort()
-}
 
 async function main() {
   ensureLabels()
