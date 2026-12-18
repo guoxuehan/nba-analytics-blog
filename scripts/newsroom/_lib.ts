@@ -77,10 +77,38 @@ export function git(args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
 }
 
-export function ensureLabels(): void {
-  for (const l of LABEL_DEFS) {
-    gh(['label', 'create', l.name, '--color', l.color, '--description', l.description, '--force'])
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/**
+ * 何度実行しても結果が同じ gh コマンド（ラベル作成など）を、一時的な失敗（GitHub API の 5xx など）なら間をおいて再試行する。
+ * Issue の作成のように、失敗に見えても実は成功していることがある操作には使わない（二重に作られるため）。
+ */
+export function ghIdempotent(args: string[], attempts = 3): string {
+  for (let i = 1; ; i++) {
+    try {
+      return gh(args)
+    } catch (err) {
+      if (i >= attempts) throw err
+      const wait = 5000 * i
+      console.warn(`⚠️  gh ${args.slice(0, 2).join(' ')} が失敗したため ${wait / 1000} 秒後に再試行します（${i}/${attempts - 1}）`)
+      sleepSync(wait)
+    }
   }
+}
+
+/** ラベルを作る（色・説明も揃える）。既にあるラベルの更新なので、失敗しても警告だけで本処理は続ける */
+export function ensureLabel(name: string, color: string, description: string): void {
+  try {
+    ghIdempotent(['label', 'create', name, '--color', color, '--description', description, '--force'])
+  } catch (err) {
+    console.warn(`⚠️  ラベル「${name}」の作成・更新に失敗しました（続行します）:`, err instanceof Error ? err.message : err)
+  }
+}
+
+export function ensureLabels(): void {
+  for (const l of LABEL_DEFS) ensureLabel(l.name, l.color, l.description)
 }
 
 /** 長い本文はコマンドライン引数ではなく一時ファイルで渡す */

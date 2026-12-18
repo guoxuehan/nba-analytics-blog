@@ -11,7 +11,7 @@
  * 使い方: npx tsx scripts/newsroom/followers.ts（DRY_RUN=1 なら記録せずに表示だけ）
  */
 import * as path from 'path'
-import { createIssue, gh, ghJson, todayJST } from './_lib'
+import { createIssue, ensureLabel, gh, ghJson, todayJST } from './_lib'
 
 export const FOLLOWERS_LABEL = 'マーケ:フォロワー'
 const TITLE = '[記録] フォロワー数'
@@ -107,7 +107,7 @@ async function main() {
   console.log(`📈 フォロワー数: ${line}`)
   if (DRY_RUN) return
   if (!log) {
-    gh(['label', 'create', FOLLOWERS_LABEL, '--color', 'c2e0c6', '--description', 'SNS のフォロワー数の記録（1日1行）と施策', '--force'])
+    ensureLabel(FOLLOWERS_LABEL, 'c2e0c6', 'SNS のフォロワー数の記録（1日1行）と施策')
     createIssue(TITLE, `${INITIAL_BODY}\n${line}`, [FOLLOWERS_LABEL])
     return
   }
