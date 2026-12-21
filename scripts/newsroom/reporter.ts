@@ -21,6 +21,7 @@ import type { StandingsData } from '../auto-generate'
 import {
   DAILY_ARTICLE_COUNT,
   LABELS,
+  allPublishedTitles,
   appendSummary,
   callJson,
   createIssue,
@@ -484,6 +485,12 @@ export async function run(): Promise<number[]> {
         ])
   const openPitches = listOpen(LABELS.pitch)
   const openApproved = listOpen(LABELS.approved)
+  // 最近不採用になった企画（同じ問いを出し直して、また不採用になるのを防ぐ）
+  const recentRejected = DRY_RUN
+    ? []
+    : ghJson<{ number: number; title: string }[]>([
+        'issue', 'list', '--state', 'closed', '--label', LABELS.rejected, '--json', 'number,title', '--limit', '40',
+      ])
 
   // 読者の需要: 直近28日によく読まれた記事と検索クエリ（GA4・Search Console が設定されていれば）
   const analytics = await fetchAnalytics({ days: 28, top: 10 }).catch(() => null)
@@ -527,6 +534,12 @@ export async function run(): Promise<number[]> {
     '',
     '## ファンの意見が割れている問い（今週の議論メモ。企画の「問い」の候補）',
     ...fanQuestionLines(),
+    '',
+    '## これまでに掲載した記事（すべて。編集長は、同じ問いの記事がすでにあれば新しい企画を不採用にする。数字を新しくしただけの同じ問いも出さない）',
+    ...allPublishedTitles().map((t) => `- ${t}`),
+    '',
+    '## 最近不採用になった企画（同じ問いを出し直さない）',
+    ...(recentRejected.length > 0 ? recentRejected.map((i) => `- ${i.title.replace(/^\[企画\]\s*/, '')}`) : ['（なし）']),
     '',
     '## 進行中の企画（重複させない）',
     ...[...openPitches, ...openApproved].map((i) => `- #${i.number} ${i.title}`),

@@ -22,8 +22,11 @@ fi
 # 直前のコミットとの差分が、サイトの表示に使わないファイルだけならビルドしない
 #   content/  記事の原稿・取材メモ（表示は Supabase から）
 #   scripts/ .github/ .claude/ docs/  編集部の自動化と文書
+#   data/nfl/  NFL の全プレーの集計。読むのは編集部のスクリプト（scripts/nfl, scripts/newsroom）だけで、
+#              サイトの表示には使わない。朝会の「NFL: 全プレーの集計を更新」で毎回デプロイされ、
+#              保存容量（無料枠10GB）を使っていたため外す（2026-12-19 に上限到達）
 if git rev-parse --verify -q HEAD^ >/dev/null; then
-  if git diff --quiet HEAD^ HEAD -- . ':(exclude)content' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)docs' ':(exclude)*.md'; then
+  if git diff --quiet HEAD^ HEAD -- . ':(exclude)content' ':(exclude)scripts' ':(exclude).github' ':(exclude).claude' ':(exclude)docs' ':(exclude)*.md' ':(exclude)data/nfl'; then
     echo "表示に関係しない変更だけのためビルドしません"
     exit 0
   fi
