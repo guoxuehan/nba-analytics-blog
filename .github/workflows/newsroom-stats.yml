@@ -4,13 +4,14 @@ name: "経営企画: 記事ごとの PV・サイトマップ送信"
 #   views   … 記事ごとの PV（GA4）を一覧にする
 #   traffic … アクセスの急増・急減の切り分け（日別 × 参照元・国・端末・入口ページ）
 #   sitemap … Search Console にサイトマップを送信する（記事をまとめて非公開にした・書き直したあと）
+#   diagnose … 伸び悩みの切り分け用に、Search Console と GA4 の生データを実行ログに JSON で出す
 on:
   workflow_dispatch:
     inputs:
       task:
         description: 'やること'
         type: choice
-        options: [views, traffic, sitemap]
+        options: [views, traffic, sitemap, diagnose]
         default: views
       days:
         description: '集計する日数（views のとき）'
@@ -48,3 +49,6 @@ jobs:
       - name: 🗺 サイトマップを送信
         if: inputs.task == 'sitemap'
         run: npx tsx scripts/newsroom/submit-sitemap.ts
+      - name: 🩺 切り分け用の生データ
+        if: inputs.task == 'diagnose'
+        run: npx tsx scripts/newsroom/diagnose.ts
