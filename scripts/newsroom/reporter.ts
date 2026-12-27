@@ -31,7 +31,7 @@ import {
   loadPersona,
   todayJST,
 } from './_lib'
-import { fetchAnalytics } from './analytics'
+import { SearchRow, fetchAnalytics, fetchSearchRows } from './analytics'
 
 import { MarginsData, comebackAtLeast, comebackTable } from '../../lib/comeback'
 import { Late3File, Rate, late3Summary, pct as late3Pct } from '../../lib/late3'
@@ -463,6 +463,31 @@ function issueBody(p: Pitch, sheet: Set<string>): string {
 /** DRY_RUN=1 のときは GitHub を操作せず、企画候補を表示するだけ（ローカル確認用） */
 const DRY_RUN = process.env.DRY_RUN === '1'
 
+/**
+ * 検索で需要が確かめられた語（Search Console・直近90日）。検索型の企画は、当て推量の検索語ではなくここから選ぶ
+ * 1語ごとに表示回数を合計し、いま表示されているページと平均順位を添える。すでに5位以内で取れている語は除く
+ * （2026-12 の点検: 90日のクリックの大半は定番記事と「◯◯ 順位」「A 対 B 試合 選手データ」「ダンカン 凄さ」などの語だった）
+ */
+export function searchDemandLines(rows: SearchRow[], top = 25, minImpressions = 5): string[] {
+  const byQuery = new Map<string, { imp: number; posSum: number; page: string; pageImp: number }>()
+  for (const r of rows) {
+    const q = byQuery.get(r.query) ?? { imp: 0, posSum: 0, page: r.page, pageImp: 0 }
+    q.imp += r.impressions
+    q.posSum += r.position * r.impressions
+    if (r.impressions > q.pageImp) {
+      q.page = r.page
+      q.pageImp = r.impressions
+    }
+    byQuery.set(r.query, q)
+  }
+  return [...byQuery.entries()]
+    .map(([query, q]) => ({ query, imp: q.imp, pos: q.posSum / q.imp, page: q.page }))
+    .filter((q) => q.imp >= minImpressions && q.pos > 5)
+    .sort((a, b) => b.imp - a.imp)
+    .slice(0, top)
+    .map((q) => `- 「${q.query}」: 表示 ${q.imp} / 平均順位 ${q.pos.toFixed(1)} / いま出ているページ ${q.page}`)
+}
+
 export async function run(): Promise<number[]> {
   if (!DRY_RUN) ensureLabels()
 
@@ -494,6 +519,7 @@ export async function run(): Promise<number[]> {
 
   // 読者の需要: 直近28日によく読まれた記事と検索クエリ（GA4・Search Console が設定されていれば）
   const analytics = await fetchAnalytics({ days: 28, top: 10 }).catch(() => null)
+  const searchDemand = searchDemandLines((await fetchSearchRows(90).catch(() => null))?.rows ?? [])
   const demand = [
     ...(analytics?.ga?.topPages.length
       ? [
@@ -534,6 +560,9 @@ export async function run(): Promise<number[]> {
     '',
     '## 読者の需要（定番企画のヒント）',
     ...(demand.length > 0 ? demand : ['（データなし）']),
+    '',
+    '## 検索で需要が確かめられた語（Search Console・直近90日。検索型の企画の search_query はここから選ぶ）',
+    ...(searchDemand.length > 0 ? searchDemand : ['（データなし）']),
     '',
     '## ファンの意見が割れている問い（今週の議論メモ。企画の「問い」の候補）',
     ...fanQuestionLines(),
