@@ -1,5 +1,7 @@
-'use client'
-
+// サーバーで描画する（'use client' にしない）。Markdown の変換部品（react-markdown・remark-gfm）を
+// 読者のブラウザに送らず、本文全体のハイドレーションもしないので、スマホの表示と操作が軽くなる。
+// グラフ・図・商品枠は、それぞれのファイルで 'use client' にしてある部品だけがブラウザで動く。
+// 管理画面のプレビュー（クライアント部品）から読み込むときは、そのままブラウザで動く
 import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'

@@ -134,6 +134,25 @@ body {
   font-family: var(--font-body);
   font-size: 1rem;
   line-height: 1.6;
+  /* スマホでリンクやボタンを押したときの反応を速くする（ダブルタップ拡大の待ちをなくす） */
+  touch-action: manipulation;
+}
+
+/* 日本語の見出しは、文節の切れ目で改行する（「終わ／る」「内／訳」のような泣き別れを防ぐ）。
+   行の長さもそろえる。対応していないブラウザでは今までどおり */
+h1,
+h2,
+h3 {
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+/* カード（小）のカテゴリ名。ダークモードでは濃い色のままだと背景に沈むので明るくする */
+.cat-label {
+  color: var(--cat);
+}
+.dark .cat-label {
+  color: color-mix(in srgb, var(--cat) 50%, #ffffff);
 }
 
 /* アクセントカラーのボーダーライン（ESPN風） */
@@ -214,7 +233,8 @@ body {
   margin: 1.75rem 0;
   padding: 0.875rem 1.25rem;
   background-color: var(--bg-secondary);
-  font-style: italic;
+  /* 日本語には斜体がなく、ブラウザが文字を機械的に傾けて読みにくくなるので、斜体にしない */
+  font-style: normal;
   color: var(--text-secondary);
   border-radius: 0 4px 4px 0;
 }
@@ -386,7 +406,6 @@ body {
   color: var(--text-secondary);
   text-align: center;
   margin-top: 0.5rem;
-  font-style: italic;
 }
 
 /* 水平線 */
@@ -717,5 +736,25 @@ body {
   }
 }
 
-/* 目次から見出しへ飛んだとき、固定ヘッダーに隠れないように */
-.article-prose h2 { scroll-margin-top: 84px; }
+/* 目次から見出しへ飛んだとき、固定ヘッダーに隠れないように。
+   スマホはリーグ切り替えタブの分だけヘッダーが高い（約105px） */
+.article-prose h2,
+.article-prose h3 { scroll-margin-top: 120px; }
+@media (min-width: 768px) {
+  .article-prose h2,
+  .article-prose h3 { scroll-margin-top: 88px; }
+}
+
+/* ─────────────────────────────────────────────
+   動きを減らす設定（OS の「視差効果を減らす」など）の読者には、アニメーションを出さない
+   ───────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

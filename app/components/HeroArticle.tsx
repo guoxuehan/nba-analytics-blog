@@ -13,11 +13,22 @@ export function HeroArticle({ post }: Props) {
   useEffect(() => {
     const el = parallaxRef.current
     if (!el) return
+    // 動きを減らす設定の読者には、背景を動かさない
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // スクロールのたびに書き換えず、描画1回につき1回だけ動かす
+    let frame = 0
     const handleScroll = () => {
-      el.style.translate = `0 ${window.scrollY * 0.08}px`
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        el.style.translate = `0 ${window.scrollY * 0.08}px`
+      })
     }
     window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => window.removeEventListener('scroll', handleScroll)
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      cancelAnimationFrame(frame)
+    }
   }, [])
 
   const accent = getCategoryAccent(post.category)
@@ -88,10 +99,10 @@ export function HeroArticle({ post }: Props) {
 
           {/* タイトル */}
           <h1
-            className="font-heading font-bold text-white leading-[1.05] uppercase max-w-4xl"
+            className="font-heading font-bold text-white leading-[1.2] uppercase max-w-4xl"
             style={{
               fontSize: 'clamp(30px, 4.5vw, 54px)',
-              letterSpacing: '-0.02em',
+              letterSpacing: '0',
               textShadow: '0 2px 20px rgba(0,0,0,0.5)',
             }}
           >

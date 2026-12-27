@@ -195,9 +195,10 @@ export default async function ArticlePage({
               <h1
                 className="font-heading font-bold text-text-primary uppercase"
                 style={{
-                  fontSize: 'clamp(30px, 4vw, 46px)',
-                  letterSpacing: '-0.02em',
-                  lineHeight: '1.08',
+                  fontSize: 'clamp(28px, 4vw, 46px)',
+                  // 日本語の見出しは行間を詰めすぎると漢字が上下でぶつかるので、1.3 前後にする
+                  letterSpacing: '0',
+                  lineHeight: '1.3',
                 }}
               >
                 {post.title}
@@ -227,7 +228,7 @@ export default async function ArticlePage({
                   className="text-text-secondary font-body"
                   style={{ fontSize: '13px' }}
                 >
-                  {readingTime} min read
+                  約{readingTime}分で読めます
                 </span>
               </div>
 
@@ -271,8 +272,8 @@ export default async function ArticlePage({
         <div className="container-content py-8">
           <div className="flex gap-12 items-start">
 
-            {/* メインコンテンツ */}
-            <main className="min-w-0 flex-1" style={{ maxWidth: '720px' }}>
+            {/* メインコンテンツ（ページ全体の <main> はレイアウトにあるので、ここは div。main を入れ子にしない） */}
+            <div className="min-w-0 flex-1" style={{ maxWidth: '720px' }}>
 
               {/* 目次（見出しが3つ以上ある記事だけ） */}
               {toc.length >= 3 && (
@@ -280,10 +281,11 @@ export default async function ArticlePage({
                   <p className="font-bold text-text-primary" style={{ fontSize: '14px' }}>
                     目次
                   </p>
-                  <ol className="mt-2 grid gap-1" style={{ fontSize: '15px' }}>
+                  <ol className="mt-1 grid" style={{ fontSize: '15px' }}>
                     {toc.map((h, i) => (
                       <li key={h.id}>
-                        <a href={`#${h.id}`} className="text-text-secondary hover:text-text-primary">
+                        {/* 指で押しやすいように、行全体を高さ40px前後のリンクにする */}
+                        <a href={`#${h.id}`} className="block py-2 leading-snug text-text-secondary hover:text-text-primary">
                           {i + 1}. {h.text}
                         </a>
                       </li>
@@ -308,7 +310,7 @@ export default async function ArticlePage({
                         const player = findPlayerByTag(tag)
                         return player ? `/players/${player.slug}` : `/tag/${encodeURIComponent(tag)}`
                       })()}
-                      className="px-3 py-1 text-[12px] font-bold uppercase tracking-wider text-text-secondary border border-border hover:border-accent hover:text-accent transition-colors duration-150 font-heading"
+                      className="px-3 py-2 text-[12px] font-bold uppercase tracking-wider text-text-secondary border border-border hover:border-accent hover:text-accent transition-colors duration-150 font-heading"
                       style={{ borderRadius: '2px' }}
                     >
                       #{tag}
@@ -339,7 +341,7 @@ export default async function ArticlePage({
                   <ArticleSidebar relatedPosts={relatedForSidebar} recentPosts={recentPosts.slice(0, 3)} />
                 </section>
               )}
-            </main>
+            </div>
 
             {/* ── サイドバー（デスクトップのみ lg+） ────────────── */}
             <aside
@@ -359,8 +361,9 @@ export default async function ArticlePage({
         </div>
 
         {/* ── 記事下部：関連記事カード（デスクトップ） ─────────── */}
+        {/* スマホ・タブレットでは本文の下に同じ関連記事を出しているので、ここは lg 以上だけ（同じ記事が2回並ばないように） */}
         {relatedForBottom.length > 0 && (
-          <section className="border-t border-border">
+          <section className="hidden lg:block border-t border-border">
             <div className="container-content py-10">
               <div className="flex items-center gap-3 mb-6">
                 <div

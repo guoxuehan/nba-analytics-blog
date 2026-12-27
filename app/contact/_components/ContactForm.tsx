@@ -6,7 +6,8 @@ const inputClass = [
   'w-full bg-bg-secondary border border-border text-text-primary font-body',
   'focus:outline-none focus:border-accent transition-colors duration-150',
 ].join(' ')
-const inputStyle = { padding: '10px 12px', fontSize: '15px', borderRadius: '2px' }
+// 16px 未満だと、iPhone の Safari が入力欄を押したときに画面を拡大してしまう
+const inputStyle = { padding: '10px 12px', fontSize: '16px', borderRadius: '2px' }
 
 const labelClass = 'block font-heading font-bold text-text-secondary uppercase mb-1'
 const labelStyle = { fontSize: '11px', letterSpacing: '0.08em' }
@@ -57,7 +58,7 @@ export function ContactForm() {
       <div>
         <label className={labelClass} style={labelStyle} htmlFor="cf-name">お名前 *</label>
         <input
-          id="cf-name" type="text" required maxLength={100}
+          id="cf-name" type="text" required maxLength={100} autoComplete="name"
           value={name} onChange={(e) => setName(e.target.value)}
           placeholder="山田 太郎"
           className={inputClass} style={inputStyle}
@@ -66,7 +67,7 @@ export function ContactForm() {
       <div>
         <label className={labelClass} style={labelStyle} htmlFor="cf-email">メールアドレス *</label>
         <input
-          id="cf-email" type="email" required
+          id="cf-email" type="email" required autoComplete="email" spellCheck={false}
           value={email} onChange={(e) => setEmail(e.target.value)}
           placeholder="example@email.com"
           className={inputClass} style={inputStyle}
@@ -93,13 +94,13 @@ export function ContactForm() {
       </div>
 
       {error && (
-        <p className="font-body text-[13px]" style={{ color: 'var(--accent)' }}>{error}</p>
+        <p role="alert" className="font-body text-[13px]" style={{ color: 'var(--accent)' }}>{error}</p>
       )}
 
       <button
         type="submit"
         disabled={isPending}
-        className="self-start font-heading font-bold uppercase transition-opacity duration-150"
+        className="self-start min-h-11 font-heading font-bold uppercase transition-opacity duration-150"
         style={{
           background: 'var(--accent)', color: '#fff',
           padding: '10px 24px', fontSize: '12px', letterSpacing: '0.08em',
@@ -108,7 +109,7 @@ export function ContactForm() {
           opacity: isPending ? 0.6 : 1,
         }}
       >
-        {isPending ? '送信中...' : '送信する'}
+        {isPending ? '送信中…' : '送信する'}
       </button>
     </form>
   )

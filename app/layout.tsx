@@ -31,6 +31,9 @@ const sourceSans = localFont({
   weight: '300 700',
   variable: '--font-source-sans',
   display: 'swap',
+  // 本文は LINE Seed JP（英数字も含む）で表示され、この書体はほぼ使われない。
+  // 先読みすると、最初の画面の画像（LCP）と回線を取り合うので先読みしない
+  preload: false,
 })
 
 // 日本語は LINE Seed JP（上の @fontsource の import）。以前は Noto Sans JP を指定していたが、
@@ -81,9 +84,16 @@ export default function RootLayout({
       className={`${oswald.variable} ${sourceSans.variable}`}
     >
       <body className="min-h-screen flex flex-col bg-bg text-text-primary font-body antialiased">
+        {/* キーボードで操作する読者が、ヘッダーのリンクを飛ばして本文へ移れるように（Tab で最初に出る） */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:bg-bg focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-text-primary focus:shadow"
+        >
+          本文へ移動
+        </a>
         <Providers>
           <Header />
-          <main className="flex-1">
+          <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
             <PageTransition>{children}</PageTransition>
           </main>
           <Footer />
@@ -91,9 +101,11 @@ export default function RootLayout({
         {process.env.NEXT_PUBLIC_GA_ID && (
           <>
             <WebVitals />
+            {/* 計測のスクリプト本体は、ページの読み込みが終わってから取りに行く（最初の画面の表示と回線を取り合わない）。
+                下の gtag() は先に定義されるので、それまでのイベントは dataLayer にたまり、読み込み後に送られる */}
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`}
-              strategy="afterInteractive"
+              strategy="lazyOnload"
             />
             <Script id="google-analytics" strategy="afterInteractive">
               {`

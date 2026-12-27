@@ -20,8 +20,9 @@ export function ScrollFadeIn({ children, className, delay = 0 }: Props) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    // 最初の画面に入っているものは、そのまま見せる
+    // 最初の画面に入っているものと、動きを減らす設定の読者には、そのまま見せる
     if (el.getBoundingClientRect().top < window.innerHeight) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     el.style.opacity = '0'
     el.style.transform = 'translateY(18px)'

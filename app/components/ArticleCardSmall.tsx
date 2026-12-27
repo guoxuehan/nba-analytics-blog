@@ -35,15 +35,15 @@ export function ArticleCardSmall({ post }: Props) {
         {/* テキスト */}
         <div className="flex flex-col min-w-0 py-0.5 gap-1">
           <span
-            className="text-[10px] font-bold uppercase tracking-[0.1em] font-heading"
-            style={{ color: accent }}
+            className="cat-label text-[10px] font-bold uppercase tracking-[0.1em] font-heading"
+            style={{ '--cat': accent } as React.CSSProperties}
           >
             {getCategoryLabel(post.category)}
           </span>
 
           <h3
-            className="font-heading font-bold text-text-primary leading-[1.25] line-clamp-2 group-hover:text-accent transition-colors duration-200"
-            style={{ fontSize: '14px', letterSpacing: '-0.01em' }}
+            className="font-heading font-bold text-text-primary leading-[1.4] line-clamp-2 group-hover:text-accent transition-colors duration-200"
+            style={{ fontSize: '14px' }}
           >
             {post.title}
           </h3>
