@@ -10,6 +10,24 @@ async function computeToken(password: string): Promise<string> {
     .join('')
 }
 
+/**
+ * /articles/<slug> の slug の前後に空白があれば、空白を除いたパスを返す。直す必要がなければ null
+ */
+function trimmedArticlePath(pathname: string): string | null {
+  const prefix = '/articles/'
+  if (!pathname.startsWith(prefix)) return null
+  const raw = pathname.slice(prefix.length)
+  let slug: string
+  try {
+    slug = decodeURIComponent(raw)
+  } catch {
+    return null
+  }
+  const trimmed = slug.trim()
+  if (!trimmed || trimmed === slug || trimmed.includes('/')) return null
+  return `${prefix}${encodeURIComponent(trimmed)}`
+}
+
 /** 本番のサイトのホスト（sports-academia.com）。vercel.app のアドレスで来た本番へのアクセスはここへ移す */
 const PRIMARY_HOST = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://sports-academia.com').host
 
@@ -22,6 +40,15 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get('host') ?? ''
   if (process.env.VERCEL_ENV === 'production' && host.endsWith('.vercel.app') && host !== PRIMARY_HOST) {
     const url = new URL(request.nextUrl.pathname + request.nextUrl.search, `https://${PRIMARY_HOST}`)
+    return NextResponse.redirect(url, 308)
+  }
+
+  // slug の前後に空白が入った記事 URL（例: /articles/%20lakers-doncic-trade-impact）は、空白を除いた URL へ恒久的に移す。
+  // 以前 DB の slug に空白が混じっていた名残で、Google が 404 として覚えているため（Search Console の 404 検証、2026-12-21）
+  const articleRedirect = trimmedArticlePath(pathname)
+  if (articleRedirect) {
+    const url = request.nextUrl.clone()
+    url.pathname = articleRedirect
     return NextResponse.redirect(url, 308)
   }
 
