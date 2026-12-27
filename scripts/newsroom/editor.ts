@@ -25,6 +25,20 @@ import {
 /** NFL の企画の採用数（NBA の DAILY_ARTICLE_COUNT とは別枠。2026-12〜 毎日1本） */
 const NFL_DAILY_COUNT = Math.max(0, parseInt(process.env.NFL_DAILY_COUNT || '1', 10) || 0)
 const isNflPitch = (body: string) => /newsroom:category=nfl\b|\*\*カテゴリ\*\*: `nfl`/.test(body)
+/** 検索型の企画（狙う検索語がある）。記者が Issue 本文の印に search=true を書く */
+const isSearchPitch = (body: string) => /newsroom:[^>]*\bsearch=true\b/.test(body)
+
+/**
+ * NBA の採用枠に、検索型を1本は入れる。編集長が検索型を採用していても、優先度が低く枠から外れることがあるため
+ * （2026-12-18〜27 の10日で、検索型の採用がなかった日が3日あった）。検索型を1本も採用していなければ何もしない
+ */
+export function reserveSearchSlot<T extends { issue: number }>(nba: T[], limit: number, isSearch: (issue: number) => boolean): T[] {
+  const top = nba.slice(0, limit)
+  if (limit <= 0 || top.some((d) => isSearch(d.issue))) return top
+  const search = nba.slice(limit).find((d) => isSearch(d.issue))
+  if (!search) return top
+  return [...top.slice(0, limit - 1), search]
+}
 
 type Candidate = { number: number; title: string; body: string; author: { login: string }; createdAt: string }
 type Decision = { issue: number; decision: 'approve' | 'reject'; priority: number; note: string }
@@ -103,8 +117,13 @@ async function main() {
   const approvedAll = decisions
     .filter((d) => d.decision === 'approve' && candidates.some((c) => c.number === d.issue))
     .sort((a, b) => a.priority - b.priority)
+  const searchIssues = new Set(candidates.filter((c) => isSearchPitch(c.body)).map((c) => c.number))
   const approved = [
-    ...approvedAll.filter((d) => !nflIssues.has(d.issue)).slice(0, DAILY_ARTICLE_COUNT),
+    ...reserveSearchSlot(
+      approvedAll.filter((d) => !nflIssues.has(d.issue)),
+      DAILY_ARTICLE_COUNT,
+      (issue) => searchIssues.has(issue),
+    ),
     ...approvedAll.filter((d) => nflIssues.has(d.issue)).slice(0, NFL_DAILY_COUNT),
   ]
   const approvedSet = new Set(approved.map((d) => d.issue))
