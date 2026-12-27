@@ -1,8 +1,19 @@
-export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
+// 1時間（記事の一覧のキャッシュ lib/post-queries.ts と同じ）。タグの一覧は検索に出さないページ（noindex）で、
+// 開くのはほぼクローラーだけのため、10分ごとに作り直すとサーバーの計算時間（Vercel の無料枠 月4時間）を無駄に使う
+export const revalidate = 3600
 
 import type { Metadata } from 'next'
-import { getPostsByTag } from '@/lib/post-queries'
+import { getPostsByTag, getRecentTaggedPosts } from '@/lib/post-queries'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
+
+// ─── 静的パス生成 ─────────────────────────────────────────────
+
+// 公開中の記事に付いた全タグのページをビルドで作る（デプロイ後にクローラーが開くたびにサーバーで組み立てないため）
+export async function generateStaticParams() {
+  const tags = new Set<string>()
+  for (const p of await getRecentTaggedPosts(1000)) for (const t of p.tags ?? []) if (t && !/[/%]/.test(t)) tags.add(t)
+  return [...tags].map((tag) => ({ tag }))
+}
 
 // ─── メタデータ ───────────────────────────────────────────────
 

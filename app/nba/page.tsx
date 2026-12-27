@@ -1,4 +1,4 @@
-export const revalidate = 600 // 10分（記事の一覧のキャッシュと同じ）
+export const revalidate = 1800 // 30分。新しい記事は公開時刻から30分以内に一覧へ出る（10分ごとだとサーバーの計算時間を使いすぎるため）
 
 import type { Metadata } from 'next'
 import { pageAlternates } from '@/lib/seo'

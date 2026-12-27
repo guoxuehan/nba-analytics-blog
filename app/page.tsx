@@ -1,4 +1,4 @@
-export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
+export const revalidate = 1800 // 30分。新しい記事は公開時刻から30分以内に一覧へ出る（10分ごとだとサーバーの計算時間を使いすぎるため。Vercel の無料枠 月4時間）
 
 import { Suspense } from 'react'
 import { getPublishedPosts } from '@/lib/post-queries'
