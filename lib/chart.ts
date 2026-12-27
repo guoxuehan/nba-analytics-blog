@@ -89,9 +89,15 @@ export function parseChart(json: string): { spec: ChartSpec } | { error: string 
   }
 }
 
-/** 本文から chart ブロックを除いたテキスト（文字数・読了時間の計算用） */
+/**
+ * 試合の選手データの節（「## ◯◯ 対 ◯◯ 試合の選手データ」から次の見出し・本文の終わりまで）。
+ * 数字の表なので、文字数・読了時間・文の長さには数えない（scripts/newsroom/boxscore.ts が付ける）
+ */
+export const BOXSCORE_SECTION = /\n## [^\n]*試合の選手データ\n[\s\S]*?(?=\n## |$)/g
+
+/** 本文から chart ブロックと試合の選手データの表を除いたテキスト（文字数・読了時間の計算用） */
 export function stripCharts(body: string): string {
-  return body.replace(CHART_BLOCK, '')
+  return body.replace(CHART_BLOCK, '').replace(BOXSCORE_SECTION, '')
 }
 
 /** 形式の崩れた chart ブロックを本文から取り除く。取り除いた理由を返す */

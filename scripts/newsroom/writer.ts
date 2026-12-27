@@ -22,6 +22,7 @@ import {
 import { removeInvalidCharts, stripCharts } from '../../lib/chart'
 import { addCharts } from './graphics-desk'
 import { addLinks } from './link-desk'
+import { appendNotes, appendSection, boxScoreSection, findGame, firstGameLine } from './boxscore'
 import { markupDesk } from './markup-desk'
 import { removeUnknownViz } from '../../lib/viz'
 import { VALID_CATEGORIES, computeScore } from '../auto-publish'
@@ -148,6 +149,23 @@ async function main() {
     console.warn(`  ⚠️  マークアップ担当: 失敗したためそのまま入稿します — ${err instanceof Error ? err.message : err}`)
     markup = '失敗（そのまま入稿）'
   }
+  // 📋 試合の選手データ: 速報の企画で、取材データに試合の行があれば、最初の試合の選手成績の表を記事の最後に付ける
+  // （「A 対 B 試合 選手データ」の検索に答えるため。数字は ESPN の記録をそのまま表にし、取材メモにも同じ表を足す）
+  let notesOut = notes
+  if (/newsroom:[^>]*\bkind=news\b/.test(issue.body)) {
+    try {
+      const line = firstGameLine(issue.body)
+      const game = line ? await findGame(line.date, line.teams) : null
+      const section = game ? await boxScoreSection(game) : null
+      if (section) {
+        body = appendSection(body, section)
+        notesOut = appendNotes(notes, section)
+        console.log(`  📋 選手データ: ${section.heading}`)
+      }
+    } catch (err) {
+      console.warn(`  ⚠️  選手データ: 取れなかったため表なしで入稿します — ${err instanceof Error ? err.message : err}`)
+    }
+  }
   // カテゴリは企画（編集長が採用したもの）を優先する。ライターやマークアップ担当が選び直すと、
   // NFL の記事が data（サイトでは「NBA データ」）に入ることがあったため（2026-12）
   const planned = issue.body.match(/newsroom:category=(\w+)/)?.[1] ?? issue.body.match(/\*\*カテゴリ\*\*: `(\w+)`/)?.[1]
@@ -163,7 +181,7 @@ async function main() {
   fs.mkdirSync(ARTICLES_DIR, { recursive: true })
   fs.mkdirSync(NOTES_DIR, { recursive: true })
   fs.writeFileSync(articlePath, serializeArticle({ meta: { ...meta, issue: issue.number, format: hee ? 'hee' : undefined }, body }), 'utf-8')
-  fs.writeFileSync(notesPath, notes + '\n', 'utf-8')
+  fs.writeFileSync(notesPath, notesOut + '\n', 'utf-8')
   const score = computeScore(articlePath)
   const charCount = stripCharts(body).length
   console.log(`  slug: ${meta.slug} / ${charCount}字 / スコア ${score}点`)
