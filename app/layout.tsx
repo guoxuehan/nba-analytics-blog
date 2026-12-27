@@ -6,10 +6,9 @@ import { Header } from './components/Header'
 import { Footer } from './components/Footer'
 import { PageTransition } from './components/PageTransition'
 import { WebVitals } from './components/WebVitals'
-// 日本語と本文: LINE Seed JP（npm の @fontsource で同梱。日本語は文字の範囲ごとに分割され、使う分だけ読み込まれる）
-// 太さは 400 と 700 だけ。800 も読むと日本語フォントだけで約1.2MBになり、スマホの表示が遅くなるため
-import '@fontsource/line-seed-jp/400.css'
-import '@fontsource/line-seed-jp/700.css'
+// 見出し・本文は端末のフォント（ヒラギノ・Noto Sans JP・游ゴシックなど）で表示する。
+// 以前の LINE Seed JP は、文字の範囲ごとの @font-face が 124 個（CSS 約100KB）あり、
+// これが描画を止める CSS になって、読者の表示速度（LCP の「良好」54%）を下げていたため（2026-12 の月次点検 #510 の提案4）
 import './globals.css'
 import { SITE_URL } from '@/lib/constants'
 
@@ -25,19 +24,6 @@ const oswald = localFont({
   display: 'swap',
 })
 
-// 本文: エディトリアルな可読性重視（可変フォント、latin, 300〜700）
-const sourceSans = localFont({
-  src: './fonts/source-sans-3-latin.woff2',
-  weight: '300 700',
-  variable: '--font-source-sans',
-  display: 'swap',
-  // 本文は LINE Seed JP（英数字も含む）で表示され、この書体はほぼ使われない。
-  // 先読みすると、最初の画面の画像（LCP）と回線を取り合うので先読みしない
-  preload: false,
-})
-
-// 日本語は LINE Seed JP（上の @fontsource の import）。以前は Noto Sans JP を指定していたが、
-// 読み込み方の都合で実際には使われず、端末の標準フォントで表示されていた
 
 export const metadata: Metadata = {
   title: {
@@ -81,7 +67,7 @@ export default function RootLayout({
     <html
       lang="ja"
       suppressHydrationWarning
-      className={`${oswald.variable} ${sourceSans.variable}`}
+      className={oswald.variable}
     >
       <body className="min-h-screen flex flex-col bg-bg text-text-primary font-body antialiased">
         {/* キーボードで操作する読者が、ヘッダーのリンクを飛ばして本文へ移れるように（Tab で最初に出る） */}
