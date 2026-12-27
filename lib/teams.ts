@@ -95,11 +95,21 @@ export type Standing = {
   losses: number
   winPct: number
   gamesBehind: string
+  /** 連勝・連敗（例: W3, L9）。取れなければ undefined */
+  streak?: string
+  /** 直近10試合（例: 7-3） */
+  lastTen?: string
+  /** ホーム・アウェイの成績（例: 12-3） */
+  home?: string
+  road?: string
+  /** 1試合平均の得点・失点 */
+  pointsFor?: number
+  pointsAgainst?: number
 }
 
 type ESPNEntry = {
   team: { abbreviation: string }
-  stats: { name: string; value?: number; displayValue?: string }[]
+  stats: { name: string; type?: string; value?: number; displayValue?: string; summary?: string }[]
 }
 type ESPNStandings = { children?: { name: string; standings: { entries: ESPNEntry[] } }[] }
 
@@ -120,6 +130,11 @@ export async function getStandings(): Promise<Standing[]> {
         const team = TEAMS.find((tm) => tm.espnAbbr === entry.team.abbreviation)
         if (!team) continue
         const stat = (name: string) => entry.stats.find((s) => s.name === name)
+        // 「直近10試合」「ホーム」などの成績は type で探す（name は表示用で変わりうる）
+        const record = (type: string) => {
+          const s = entry.stats.find((x) => x.type === type)
+          return s?.summary || s?.displayValue || undefined
+        }
         standings.push({
           teamSlug: team.slug,
           conference,
@@ -128,6 +143,12 @@ export async function getStandings(): Promise<Standing[]> {
           losses: stat('losses')?.value ?? 0,
           winPct: stat('winPercent')?.value ?? 0,
           gamesBehind: stat('gamesBehind')?.displayValue ?? '-',
+          streak: stat('streak')?.displayValue || undefined,
+          lastTen: record('lasttengames'),
+          home: record('home'),
+          road: record('road'),
+          pointsFor: stat('avgPointsFor')?.value,
+          pointsAgainst: stat('avgPointsAgainst')?.value,
         })
       }
     }
@@ -135,6 +156,36 @@ export async function getStandings(): Promise<Standing[]> {
   } catch {
     return []
   }
+}
+
+/** 「W3」「L9」を「3連勝」「9連敗」に */
+export function streakLabel(streak?: string): string | undefined {
+  const m = streak?.match(/^([WL])(\d+)$/)
+  if (!m) return undefined
+  return `${m[2]}${m[1] === 'W' ? '連勝' : '連敗'}`
+}
+
+/** a が b より何ゲーム後ろか（マイナスなら前）。（勝ち差＋負け差）÷2 */
+export function gamesBetween(a: Standing, b: Standing): number {
+  return (b.wins - a.wins + (a.losses - b.losses)) / 2
+}
+
+/**
+ * プレーオフ争いでの位置を1文で。6位までが直通、7〜10位がプレイイン
+ * 例: 「プレーオフ直通圏（6位以内）。7位とは2.5ゲーム差」
+ */
+export function playoffPosition(standing: Standing, standings: Standing[]): string | undefined {
+  const conf = standings.filter((s) => s.conference === standing.conference).sort((a, b) => a.seed - b.seed)
+  const at = (seed: number) => conf.find((s) => s.seed === seed)
+  const gb = (n: number) => `${Math.abs(n).toFixed(1)}ゲーム差`
+  const sixth = at(6)
+  const seventh = at(7)
+  const tenth = at(10)
+  const eleventh = at(11)
+  if (!sixth || !seventh || !tenth || !eleventh) return undefined
+  if (standing.seed <= 6) return `プレーオフ直通圏（6位以内）。7位とは${gb(gamesBetween(seventh, standing))}`
+  if (standing.seed <= 10) return `プレイイン圏（7〜10位）。直通圏の6位まで${gb(gamesBetween(standing, sixth))}、圏外の11位とは${gb(gamesBetween(eleventh, standing))}`
+  return `プレイイン圏外。10位まで${gb(gamesBetween(standing, tenth))}`
 }
 
 // ─── チームの記事 ─────────────────────────────────────────────
