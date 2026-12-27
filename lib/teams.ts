@@ -158,10 +158,10 @@ export async function getStandings(): Promise<Standing[]> {
   }
 }
 
-/** 「W3」「L9」を「3連勝」「9連敗」に */
+/** 「W3」「L9」を「3連勝」「9連敗」に。1試合だけ（W1, L1）は連勝・連敗と呼ばないので undefined */
 export function streakLabel(streak?: string): string | undefined {
   const m = streak?.match(/^([WL])(\d+)$/)
-  if (!m) return undefined
+  if (!m || Number(m[2]) < 2) return undefined
   return `${m[2]}${m[1] === 'W' ? '連勝' : '連敗'}`
 }
 
