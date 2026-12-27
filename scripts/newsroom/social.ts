@@ -35,8 +35,12 @@ export type Channel = {
   /** 予約した投稿を取り消す（予約の記録に失敗したとき、二重投稿を防ぐため） */
   unschedule?: (id: string) => Promise<void>
 }
-/** aiGenerated: AI が書いた投稿か（既定 true）。決まった型に数字を入れるだけの投稿（試合速報）は false */
-export type PostOptions = { aiGenerated?: boolean }
+/**
+ * aiGenerated: AI が書いた投稿か（既定 true）。決まった型に数字を入れるだけの投稿（試合速報）は false
+ * replyLink: X（Buffer 経由）だけが使う。1投稿目はそのまま、返信（2投稿目）にこの文とリンクを置く（試合速報 → チームページ）。
+ *   ほかのチャンネルは使わない（Bluesky の速報にはリンクを付けない）
+ */
+export type PostOptions = { aiGenerated?: boolean; replyLink?: { url: string; text: string } }
 
 // ═══ Bluesky ═══════════════════════════════════════════════════════════
 const BSKY_SERVICE = 'https://bsky.social/xrpc'
@@ -264,13 +268,14 @@ export function bufferThreadInput(
   assetId: string | null,
   aiGenerated = true,
   dueAt?: Date,
+  replyText = '記事では、元のデータと図をくわしく見られます',
 ) {
   const lead = url ? text.split(url).join('').replace(/\n{3,}/g, '\n\n').trim() : text
   const assets = assetId ? [{ image: { id: assetId } }] : []
   const thread = url
     ? [
         { text: lead, assets },
-        { text: `記事では、元のデータと図をくわしく見られます\n${url}`, assets: [] },
+        { text: `${replyText}\n${url}`, assets: [] },
       ]
     : [{ text: lead, assets }]
   return {
@@ -316,7 +321,13 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
   }
 
   /** Buffer に X の投稿を作る。dueAt があればその時刻に予約、なければすぐ投稿。投稿の id を返す */
-  async function create(text: string, article: Article, aiGenerated: boolean, dueAt?: Date): Promise<string> {
+  async function create(
+    text: string,
+    article: Article,
+    aiGenerated: boolean,
+    dueAt?: Date,
+    replyLink?: PostOptions['replyLink'],
+  ): Promise<string> {
     const t = await resolveTarget()
     // 記事のサムネイルを添える（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
     let assetId: string | null = null
@@ -336,7 +347,11 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
           ... on MutationError { message }
         }
       }`,
-      { input: bufferThreadInput(text, article.url || undefined, t.channelId, assetId, aiGenerated, dueAt) },
+      {
+        input: replyLink
+          ? bufferThreadInput(text, replyLink.url, t.channelId, assetId, aiGenerated, dueAt, replyLink.text)
+          : bufferThreadInput(text, article.url || undefined, t.channelId, assetId, aiGenerated, dueAt),
+      },
     )
     if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
     return createPost.post.id
@@ -361,7 +376,7 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
     },
     post: async (text, article, opts) => {
       // 投稿されるまで待って、X の投稿の URL を得る（最大およそ1分）
-      const id = await create(text, article, opts?.aiGenerated ?? true)
+      const id = await create(text, article, opts?.aiGenerated ?? true, undefined, opts?.replyLink)
       for (const wait of [3, 5, 8, 12, 15, 20]) {
         await new Promise((r) => setTimeout(r, wait * 1000))
         const post = await lookup(id)

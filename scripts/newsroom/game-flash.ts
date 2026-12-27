@@ -18,7 +18,7 @@
  */
 import { TEAMS } from '../../lib/teams'
 import { PLAYERS } from '../../lib/players'
-import { LABELS, appendSummary, closeOlderIssues, commentIssue, createIssue, ensureLabels, gh, ghJson, todayJST } from './_lib'
+import { LABELS, SITE_URL, appendSummary, closeOlderIssues, commentIssue, createIssue, ensureLabels, gh, ghJson, todayJST } from './_lib'
 import { enabledChannels, xWeightedLength } from './social'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
@@ -211,7 +211,22 @@ const teamPeriodPoints = (c: Competitor, period: number) => {
 }
 
 // ─── 投稿文 ────────────────────────────────────────────────────────────
-type Flash = { key: string; label: string; text: string }
+/** link: X では返信にチームページへのリンクを置く（1投稿目はリンクなしのまま。おすすめ欄に乗りやすいため） */
+type Flash = { key: string; label: string; text: string; link?: { url: string; text: string } }
+
+/**
+ * 速報の返信に置く、チームページ（順位・直近10試合・選手の記事）へのリンク
+ * 2026-12: 八村の速報は1本1,000回以上表示されるのに、リンクがなくサイトに人が来ていなかったため
+ */
+function teamLink(abbr: string): Flash['link'] {
+  const team = TEAMS.find((t) => t.espnAbbr === abbr || t.abbr === abbr)
+  if (!team) return undefined
+  const u = new URL(`${SITE_URL}/teams/${team.slug}`)
+  u.searchParams.set('utm_source', 'x')
+  u.searchParams.set('utm_medium', 'social')
+  u.searchParams.set('utm_campaign', 'game_flash')
+  return { url: u.toString(), text: `${team.short}の順位と直近10試合の成績` }
+}
 
 /** 日本人選手の速報。数字1つは「第4Q以降の得点」「勝負どころの得点」「3P」の順に、当てはまるものを使う */
 function playerFlash(g: Game, line: Line, ja: string): Flash {
@@ -246,7 +261,7 @@ function playerFlash(g: Game, line: Line, ja: string): Flash {
     point,
     `#NBA #${ja} #${teamJa(team.team.abbreviation)}`,
   ].join('\n')
-  return { key: `${g.id}:${line.id}`, label: `${ja}（${scoreLine(g)}）`, text }
+  return { key: `${g.id}:${line.id}`, label: `${ja}（${scoreLine(g)}）`, text, link: teamLink(team.team.abbreviation) }
 }
 
 /** 大きな試合の点数（高いほど大きい）と、その理由 */
@@ -279,7 +294,7 @@ function bigGameFlash(g: Game): Flash {
     ? `${winner}が最後にリードを奪ったのは、${periodJa(g.decidedAt.period)}残り${g.decidedAt.clock}`
     : `${winner}は一度もリードを許さなかった`
   const text = [head, scoreLine(g), '', point, `#NBA #${winner}`].join('\n')
-  return { key: `${g.id}:big`, label: `大きな試合（${scoreLine(g)}）`, text }
+  return { key: `${g.id}:big`, label: `大きな試合（${scoreLine(g)}）`, text, link: teamLink(g.winner.team.abbreviation) }
 }
 
 // ─── 記録（その日の Issue） ────────────────────────────────────────────
@@ -362,8 +377,9 @@ async function runDate(date: string): Promise<boolean> {
       continue
     }
     console.log(`\n${DRY_RUN ? '[DRY RUN] ' : ''}${f.label}（X換算 ${xWeightedLength(f.text)}）\n${f.text}`)
+    if (f.link) console.log(`  （X の返信）${f.link.text}\n  ${f.link.url}`)
     if (DRY_RUN) {
-      summary.push(`### ${f.label}`, '```text', f.text, '```')
+      summary.push(`### ${f.label}`, '```text', f.text, ...(f.link ? ['---（X の返信）', f.link.text, f.link.url] : []), '```')
       continue
     }
     const urls: string[] = []
@@ -374,7 +390,7 @@ async function runDate(date: string): Promise<boolean> {
         continue
       }
       try {
-        const url = await ch.post(f.text, { title: '', excerpt: null, url: '', slug: '' }, { aiGenerated: false })
+        const url = await ch.post(f.text, { title: '', excerpt: null, url: '', slug: '' }, { aiGenerated: false, replyLink: f.link })
         urls.push(`${ch.name}: ${url}`)
         console.log(`  ✅ ${ch.name}: ${url}`)
       } catch (err) {
