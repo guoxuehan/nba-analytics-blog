@@ -18,6 +18,7 @@ SPORTS ACADEMIA の記事は、AIエージェントの「編集部」がGitHub�
 | 📣 投稿係 | — | [scripts/newsroom/social.ts](../scripts/newsroom/social.ts) | 毎時（公開時刻を過ぎた配信案） | Bluesky は無料 / X は URL付き投稿1件 約$0.20 |
 | 📊 経営企画 | [.claude/agents/strategist.md](../.claude/agents/strategist.md) | [scripts/newsroom/weekly-report.ts](../scripts/newsroom/weekly-report.ts) | 毎週月曜 JST 9:00 | API（Sonnet） |
 | 🤖 @claude | — | claude-code-action（[claude.yml](../.github/workflows/claude.yml)） | `@claude` とコメントしたとき | Claudeサブスク |
+| 🔎 公開前チェック | [EDITORIAL.md](../EDITORIAL.md)、[article-verification.md](article-verification.md) | [scripts/verify/verify-article.ts](../scripts/verify/verify-article.ts)（[article-verify.yml](../.github/workflows/article-verify.yml)） | 人や Claude Code が記事PRを push したとき | 無料 |
 
 職務記述書は、ローカルの Claude Code でもサブエージェントとしてそのまま使える。
 
