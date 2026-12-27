@@ -51,4 +51,7 @@ jobs:
         run: npx tsx scripts/newsroom/submit-sitemap.ts
       - name: 🩺 切り分け用の生データ
         if: inputs.task == 'diagnose'
-        run: npx tsx scripts/newsroom/diagnose.ts
+        run: |
+          SLUG=x GAME_DATE=2026-11-15 GAME_TEAMS=ペイサーズ,76ers DRY_RUN=1 npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/boxscore.ts
+          SLUG=x GAME_DATE=2026-12-26 GAME_TEAMS=レイカーズ,クリッパーズ DRY_RUN=1 npx tsx --tsconfig tsconfig.scripts.json scripts/newsroom/boxscore.ts || true
+          node -e "const {firstGameLine}=require('./scripts/newsroom/boxscore.ts')" 2>/dev/null || true
