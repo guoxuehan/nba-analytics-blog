@@ -131,6 +131,13 @@ export function derivedFrom(t: NumberToken, all: NumberToken[], text: string, no
   return null
 }
 
+/** 「78.9%」が、取材メモの勝率「0.789」を百分率に直したものか */
+export function percentOf(value: string, normalizedNotes: string): string | null {
+  const ratio = (Number(value) / 100).toFixed(3)
+  if (!Number.isFinite(Number(value)) || Number(value) > 100) return null
+  return inNotes(ratio, normalizedNotes) ? ratio : null
+}
+
 /** 取材メモに書かなくてよい、競技の決まった数（「82試合」「48分」など） */
 const LEAGUE_CONSTANTS = /^(82試合|48分|12分|162試合|17試合|16試合|60試合|5人|11人|9人|4クォーター|24秒)/
 
@@ -283,6 +290,12 @@ export function checkArticle(file: string, ctx: LinkContext): ArticleReport {
         report.numbers.rounded.push(`${t.value}（メモ ${source}）`)
         continue
       }
+      const after = text.slice(t.index + t.value.length, t.index + t.value.length + 2)
+      const ratio = /^[0-9]*%|^[0-9]*％/.test(after) ? percentOf(t.value, normalized) : null
+      if (ratio) {
+        report.numbers.rounded.push(`${t.value}%（メモ ${ratio}）`)
+        continue
+      }
       const derived = derivedFrom(t, tokens, text, normalized)
       if (derived) {
         report.numbers.derived.push(`${t.value}（${derived}）`)
@@ -314,7 +327,9 @@ export function checkArticle(file: string, ctx: LinkContext): ArticleReport {
     if (notes) {
       const values = spec.series.flatMap((s) => s.values).map(String)
       // 0 は「0点で終わる攻撃」のような軸の基準にも使うので照合しない
-      const missing = values.filter((v) => v !== '0' && !inNotes(v, notesNorm))
+      const missing = values.filter(
+        (v) => v !== '0' && !inNotes(v, notesNorm) && !(spec.unit === '%' && percentOf(v, notesNorm)),
+      )
       const decimals = decimalsIn(notesNorm)
       const rounded = missing.filter((v) => roundedFrom(v, decimals))
       const absent = missing.filter((v) => !roundedFrom(v, decimals))
