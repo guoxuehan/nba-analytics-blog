@@ -18,6 +18,9 @@
   --border:           #E0E0E0;
   --badge-bg:         #1A1A1A;
   --badge-text:       #FFFFFF;
+  /* 端末の日本語フォント（iPhone・Mac はヒラギノ、Android は Noto Sans JP、Windows は游ゴシック） */
+  --font-system-ja: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN',
+    'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic UI', 'Yu Gothic', Meiryo, sans-serif;
 }
 
 /* ─────────────────────────────────────────────
@@ -51,10 +54,10 @@
   --color-badge-bg:       var(--badge-bg);
   --color-badge-text:     var(--badge-text);
 
-  /* Fonts — 見出し・本文・図はすべて LINE Seed JP。Oswald（ブランド）はロゴだけに使う（--font-logo） */
-  --font-logo:    var(--font-oswald), 'LINE Seed JP', sans-serif;
-  --font-heading: 'LINE Seed JP', var(--font-oswald), sans-serif;
-  --font-body:    'LINE Seed JP', var(--font-source-sans), sans-serif;
+  /* Fonts — 見出し・本文・図は端末のフォント（読み込みなしで即表示）。Oswald（ブランド）はロゴだけに使う（--font-logo） */
+  --font-logo:    var(--font-oswald), var(--font-system-ja);
+  --font-heading: var(--font-system-ja);
+  --font-body:    var(--font-system-ja);
 }
 
 /* ─────────────────────────────────────────────
