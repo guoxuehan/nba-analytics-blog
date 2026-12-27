@@ -11,7 +11,7 @@ export default function NotFound() {
       </p>
       <h1
         className="font-heading font-bold text-text-primary uppercase mt-3"
-        style={{ fontSize: 'clamp(24px, 4vw, 36px)', letterSpacing: '-0.02em', lineHeight: '1.1' }}
+        style={{ fontSize: 'clamp(24px, 4vw, 36px)', lineHeight: '1.3' }}
       >
         記事が見つかりません
       </h1>

@@ -1,8 +1,9 @@
 import Link from 'next/link'
 
+// ページ全体の <main> はレイアウトにあるので、ここは div（main を入れ子にしない）
 export default function NotFound() {
   return (
-    <main className="container-content section-gap flex flex-col items-center justify-center text-center min-h-[60vh]">
+    <div className="container-content section-gap flex flex-col items-center justify-center text-center min-h-[60vh]">
       <p
         className="font-heading font-bold text-accent uppercase"
         style={{ fontSize: '11px', letterSpacing: '0.15em' }}
@@ -11,7 +12,7 @@ export default function NotFound() {
       </p>
       <h1
         className="font-heading font-bold text-text-primary uppercase mt-3"
-        style={{ fontSize: 'clamp(24px, 4vw, 36px)', letterSpacing: '-0.02em', lineHeight: '1.1' }}
+        style={{ fontSize: 'clamp(24px, 4vw, 36px)', lineHeight: '1.3' }}
       >
         ページが見つかりません
       </h1>
@@ -25,6 +26,6 @@ export default function NotFound() {
       >
         ← トップへ戻る
       </Link>
-    </main>
+    </div>
   )
 }
