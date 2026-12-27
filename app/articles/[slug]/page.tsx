@@ -1,11 +1,13 @@
-export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
+// 1時間。記事の本文はめったに変わらないので、10分ごとに作り直すとサーバーの計算時間（Vercel の無料枠 月4時間）を無駄に使う。
+// 原稿の手直しは1時間以内に反映される
+export const revalidate = 3600
 
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { calculateReadingTime, getCategoryAccent, getCategoryLabel, formatDate, getPostDate } from '@/lib/posts'
-import { getPostBySlug, getRelatedPosts, getRecentPosts, getPublishedPosts } from '@/lib/post-queries'
+import { getPostBySlug, getRelatedPosts, getRecentPosts, getRecentTaggedPosts } from '@/lib/post-queries'
 import { ArticleContent } from '@/app/components/ArticleContent'
 import { extractH2 } from '@/lib/headings'
 import { ArticleSidebar } from '@/app/components/ArticleSidebar'
@@ -20,10 +22,27 @@ import { hasShop } from '@/lib/affiliates'
 
 // ─── 静的パス生成 ─────────────────────────────────────────────
 
-// ビルドのたびに全記事を作るとデータベースの読み出しが増えるので、直近20本だけ。残りは初めて開かれたときに作る
+// 公開中の全記事をビルドで作る。デプロイのたびにページの保存分は作り直しになるため、
+// 直近20本だけにしていた頃は、デプロイ後にクローラーが古い記事を開くたびにサーバーで1本ずつ組み立てていた
+// （1本 0.1〜0.5秒の計算時間。Vercel の無料枠 月4時間の大半）。
+// 本文はビルド中だけ1回の読み出しでまとめて取る（lib/post-queries.ts の getPostBySlug）
 export async function generateStaticParams() {
-  const posts = await getPublishedPosts(20)
+  const posts = await getRecentTaggedPosts(1000)
   return posts.map((p) => ({ slug: p.slug }))
+}
+
+/** 前後に空白が入った slug（以前 DB に混じっていた名残。Google が 404 として覚えている）は、空白を除いた URL へ恒久的に移す */
+function redirectIfPadded(slug: string) {
+  let decoded = slug
+  try {
+    decoded = decodeURIComponent(slug)
+  } catch {
+    return
+  }
+  const trimmed = decoded.trim()
+  if (trimmed && trimmed !== decoded && !trimmed.includes('/')) {
+    permanentRedirect(`/articles/${encodeURIComponent(trimmed)}`)
+  }
 }
 
 // ─── 動的メタデータ（SEO・OGP） ───────────────────────────────
@@ -34,6 +53,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>
 }): Promise<Metadata> {
   const { slug } = await params
+  redirectIfPadded(slug)
   const post = await getPostBySlug(slug)
 
   if (!post) return { title: '記事が見つかりません' }
@@ -83,6 +103,7 @@ export default async function ArticlePage({
   params: Promise<{ slug: string }>
 }) {
   const { slug } = await params
+  redirectIfPadded(slug)
 
   const post = await getPostBySlug(slug)
   if (!post) notFound()

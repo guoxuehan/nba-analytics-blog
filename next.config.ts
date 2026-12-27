@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 import { MERGED_ARTICLES } from "./lib/merged-articles";
 
+/** 本番のサイトのアドレス（https://sports-academia.com） */
+const PRIMARY_ORIGIN = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://sports-academia.com').origin;
+
 const nextConfig: NextConfig = {
   // 統合した記事の古い URL は、残した記事へ恒久的に移す（評価とリンクを引き継ぐ。404 にしない）
   async redirects() {
@@ -12,6 +15,18 @@ const nextConfig: NextConfig = {
       })),
       // NFL の記事一覧（覚えやすい短いURL）
       { source: '/nfl', destination: '/category/nfl', permanent: true },
+      // 本番の別アドレス（nba-analytics-blog.vercel.app など）で来たアクセスは、恒久的に本来のアドレスへ移す。
+      // 同じページが2つのアドレスで見えると、Google が vercel.app のほうを正規ページに選んでしまうため（SEO点検 #206）。
+      // 本番のビルドだけに入れる（プレビューの vercel.app は移さない）。
+      // 以前は proxy.ts で全ページに対して判定していたが、サーバーの計算時間を使うため、配信側の転送にした
+      ...(process.env.VERCEL_ENV === 'production'
+        ? [{
+            source: '/:path*',
+            has: [{ type: 'host' as const, value: '.*\\.vercel\\.app' }],
+            destination: `${PRIMARY_ORIGIN}/:path*`,
+            permanent: true,
+          }]
+        : []),
     ]
   },
   images: {

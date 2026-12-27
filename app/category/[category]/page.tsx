@@ -1,4 +1,4 @@
-export const revalidate = 600 // 10分（データベースの読み出しを減らすため。記事の一覧も10分キャッシュ）
+export const revalidate = 1800 // 30分。新しい記事は公開時刻から30分以内に一覧へ出る（10分ごとだとサーバーの計算時間を使いすぎるため）
 
 import type { Metadata } from 'next'
 import { pageAlternates } from '@/lib/seo'
@@ -15,6 +15,13 @@ const CATEGORY_META: Record<string, { label: string; description: string }> = {
   data:            { label: 'NBA データ', description: 'NBAアドバンスドスタッツ・指標解説' },
   nfl:             { label: 'NFL',        description: 'NFLのデータ分析。4thダウンの判断、逆転の条件、2点コンバージョンを、全プレーの記録から解く' },
 }
+
+// カテゴリのページをビルドで作り、30分ごとに作り直す。
+// これがないとページが毎回サーバーで組み立てられる（キャッシュされない）。一覧にないカテゴリは404
+export function generateStaticParams() {
+  return Object.keys(CATEGORY_META).map((category) => ({ category }))
+}
+export const dynamicParams = false
 
 // ─── メタデータ ───────────────────────────────────────────────
 
