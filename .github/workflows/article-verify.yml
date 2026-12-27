@@ -1,0 +1,87 @@
+name: 記事の公開前チェック
+
+# 記事PRを人に見せる前に通す検査（手順: docs/article-verification.md、方針: EDITORIAL.md）。
+# - 形式・書きかけの印・本文の数字と取材メモの照合・図・サイト内リンク・品質スコア
+# - 記事ページと同じ部品で本文を描き、図や表が崩れていないか。スマホ幅のスクリーンショットを成果物に残す
+#
+# ライター（ボット）が GITHUB_TOKEN で作る記事PRでは、このワークフローは動かない（GitHub の仕様）。
+# ボットの記事は校閲デスク（newsroom-review.yml）が見る。ここで見るのは、人や Claude Code が push した記事PR。
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'content/articles/**'
+      - 'content/notes/**'
+      - 'scripts/verify/**'
+      - '.github/workflows/article-verify.yml'
+
+concurrency:
+  group: article-verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com' }}
+      QUALITY_THRESHOLD: ${{ vars.QUALITY_THRESHOLD || '70' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: 検査する記事を決める
+        id: target
+        run: |
+          changed=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- content/articles content/notes | grep -c '\.md$' || true)
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "変更された記事・取材メモ: $changed 件"
+
+      - name: 🔎 変更された記事を検査
+        id: verify
+        if: steps.target.outputs.changed != '0'
+        continue-on-error: true
+        run: npx tsx scripts/verify/verify-article.ts --changed "origin/${{ github.base_ref }}" --preview preview
+
+      # 検査の仕組みだけを変えたPRでは、全記事に当てて動くことを確かめる（失敗にはしない）
+      - name: 🔎 全記事で検査の仕組みを試す
+        if: steps.target.outputs.changed == '0'
+        run: |
+          npx tsx scripts/verify/verify-article.ts --all --report-only --out all-articles.md > /dev/null
+          head -n 3 all-articles.md
+          # 直近に入稿された記事1本は、プレビューとスクリーンショットまで通す
+          sample=$(git log -1 --format= --name-only --diff-filter=A -- content/articles | head -n 1)
+          echo "見本: $sample"
+          npx tsx scripts/verify/verify-article.ts "$sample" --report-only --preview preview
+
+      - name: 📸 スマホ幅のスクリーンショット
+        if: hashFiles('preview/*.html') != ''
+        run: |
+          npx playwright install --with-deps chromium
+          npx tsx scripts/verify/screenshot.ts preview
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('preview/*') != '' || hashFiles('all-articles.md') != ''
+        with:
+          name: article-preview
+          path: |
+            preview/
+            all-articles.md
+          retention-days: 14
+
+      - name: 結果
+        if: steps.verify.outcome == 'failure'
+        run: |
+          echo "::error::記事の公開前チェックで要修正の項目があります。Summary の一覧を見て直してください"
+          exit 1
