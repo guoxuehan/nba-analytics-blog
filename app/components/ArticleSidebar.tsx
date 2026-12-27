@@ -37,7 +37,7 @@ function SidebarPostItem({ post }: { post: Post }) {
           {getCategoryLabel(post.category)}
         </span>
         <h3
-          className="font-heading font-bold text-text-primary leading-[1.25] line-clamp-2 group-hover:text-accent transition-colors duration-150"
+          className="font-heading font-bold text-text-primary leading-[1.4] line-clamp-2 group-hover:text-accent transition-colors duration-150"
           style={{ fontSize: '13px', letterSpacing: '-0.01em' }}
         >
           {post.title}

@@ -56,7 +56,7 @@ export function ShareButtons({ title }: Props) {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Xでシェア"
-        className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold text-white bg-[#000000] hover:bg-[#1a1a1a] transition-colors duration-150 rounded-[2px]"
+        className="flex min-h-11 items-center gap-2 px-3 py-2 text-[12px] font-bold text-white bg-[#000000] hover:bg-[#1a1a1a] transition-colors duration-150 rounded-[2px]"
         style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.05em' }}
       >
         <XIcon />
@@ -68,7 +68,7 @@ export function ShareButtons({ title }: Props) {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="はてなブックマークに追加"
-        className="flex items-center gap-2 px-3 py-2 text-[12px] font-bold text-white bg-[#00A4DE] hover:bg-[#0090c8] transition-colors duration-150 rounded-[2px]"
+        className="flex min-h-11 items-center gap-2 px-3 py-2 text-[12px] font-bold text-white bg-[#00739C] hover:bg-[#005F80] transition-colors duration-150 rounded-[2px]"
         style={{ fontFamily: 'var(--font-heading)', letterSpacing: '0.05em' }}
       >
         <HatenaIcon />

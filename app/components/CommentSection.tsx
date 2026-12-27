@@ -88,9 +88,10 @@ export function CommentSection({ articleId, initialComments }: Props) {
               onChange={(e) => setAuthorName(e.target.value)}
               maxLength={100}
               required
+              autoComplete="nickname"
               placeholder="表示名"
               className="w-full bg-bg-secondary border border-border text-text-primary font-body focus:outline-none focus:border-accent transition-colors duration-150"
-              style={{ padding: '8px 12px', fontSize: '14px', borderRadius: '2px' }}
+              style={{ padding: '10px 12px', fontSize: '16px', borderRadius: '2px' }}
             />
           </div>
           <div>
@@ -108,19 +109,19 @@ export function CommentSection({ articleId, initialComments }: Props) {
               maxLength={2000}
               required
               rows={4}
-              placeholder="コメントを入力..."
+              placeholder="コメントを入力…"
               className="w-full bg-bg-secondary border border-border text-text-primary font-body focus:outline-none focus:border-accent transition-colors duration-150 resize-y"
-              style={{ padding: '8px 12px', fontSize: '14px', borderRadius: '2px', minHeight: '96px' }}
+              style={{ padding: '10px 12px', fontSize: '16px', borderRadius: '2px', minHeight: '96px' }}
             />
           </div>
 
           {error && (
-            <p className="text-[13px] font-body" style={{ color: 'var(--accent)' }}>
+            <p role="alert" className="text-[13px] font-body" style={{ color: 'var(--accent)' }}>
               {error}
             </p>
           )}
           {success && (
-            <p className="text-[13px] font-body text-text-secondary">
+            <p role="status" className="text-[13px] font-body text-text-secondary">
               コメントを投稿しました。
             </p>
           )}
@@ -128,7 +129,7 @@ export function CommentSection({ articleId, initialComments }: Props) {
           <button
             type="submit"
             disabled={isPending}
-            className="self-start font-heading font-bold uppercase transition-opacity duration-150"
+            className="self-start min-h-11 font-heading font-bold uppercase transition-opacity duration-150"
             style={{
               background: 'var(--accent)',
               color: '#fff',
@@ -141,7 +142,7 @@ export function CommentSection({ articleId, initialComments }: Props) {
               opacity: isPending ? 0.6 : 1,
             }}
           >
-            {isPending ? '投稿中...' : '投稿する'}
+            {isPending ? '投稿中…' : '投稿する'}
           </button>
         </div>
       </form>

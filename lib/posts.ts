@@ -42,7 +42,7 @@ const CATEGORY_ACCENTS: Record<string, string> = {
   team_analysis:   '#1a6496',
   tactics:         '#2e7d32',
   data:            '#6a1fa6',
-  nfl:             '#b26a00',
+  nfl:             '#9a5a00', // 白文字のバッジで 4.5:1 以上になる濃さ（以前の #b26a00 は 4.2:1）
 }
 
 const CATEGORY_LABELS: Record<string, string> = {

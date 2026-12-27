@@ -46,8 +46,8 @@ export function ArticleCardLarge({ post, eager = false }: Props) {
 
           {/* タイトル */}
           <h2
-            className="font-heading font-bold text-text-primary uppercase leading-[1.2] group-hover:text-accent transition-colors duration-200"
-            style={{ fontSize: 'clamp(17px, 1.4vw, 20px)', letterSpacing: '-0.02em' }}
+            className="font-heading font-bold text-text-primary uppercase leading-[1.4] group-hover:text-accent transition-colors duration-200"
+            style={{ fontSize: 'clamp(17px, 1.4vw, 20px)' }}
           >
             {post.title}
           </h2>

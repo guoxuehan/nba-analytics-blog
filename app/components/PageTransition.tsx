@@ -20,6 +20,8 @@ export function PageTransition({ children }: { children: ReactNode }) {
     }
     const el = ref.current
     if (!el) return
+    // 動きを減らす設定の読者には、フェードを出さない
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     el.style.transition = 'none'
     el.style.opacity = '0'
     el.style.transform = 'translateY(6px)'

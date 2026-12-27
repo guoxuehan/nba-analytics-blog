@@ -59,7 +59,7 @@ function LeagueTabs() {
               <Link
                 href={tab.href}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex items-center justify-center py-2.5 text-[13px] font-bold uppercase tracking-wider transition-colors duration-150 ${
+                className={`relative flex min-h-11 items-center justify-center py-2.5 text-[13px] font-bold uppercase tracking-wider transition-colors duration-150 ${
                   isActive ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
@@ -111,20 +111,20 @@ function HamburgerIcon({ open }: { open: boolean }) {
   return (
     <span className="flex flex-col items-center justify-center w-5 h-4 relative">
       <span
-        className="absolute block w-5 h-[2px] bg-current transition-all duration-250 ease-in-out"
+        className="absolute block w-5 h-[2px] bg-current transition-[transform,opacity] duration-250 ease-in-out"
         style={{
           transform: open ? 'rotate(45deg) translateY(0)' : 'translateY(-5px)',
         }}
       />
       <span
-        className="absolute block w-5 h-[2px] bg-current transition-all duration-250 ease-in-out"
+        className="absolute block w-5 h-[2px] bg-current transition-[transform,opacity] duration-250 ease-in-out"
         style={{
           opacity: open ? 0 : 1,
           transform: open ? 'scaleX(0)' : 'scaleX(1)',
         }}
       />
       <span
-        className="absolute block w-5 h-[2px] bg-current transition-all duration-250 ease-in-out"
+        className="absolute block w-5 h-[2px] bg-current transition-[transform,opacity] duration-250 ease-in-out"
         style={{
           transform: open ? 'rotate(-45deg) translateY(0)' : 'translateY(5px)',
         }}
@@ -160,13 +160,13 @@ function ThemeToggle() {
   )
 
   if (!mounted) {
-    return <span className="w-8 h-8 block" />
+    return <span className="w-11 h-11 block" />
   }
 
   return (
     <button
       onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-      className="w-8 h-8 flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors duration-150 cursor-pointer"
+      className="w-11 h-11 flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors duration-150 cursor-pointer"
       aria-label={resolvedTheme === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
     >
       {resolvedTheme === 'dark' ? <SunIcon /> : <MoonIcon />}
@@ -186,10 +186,16 @@ export function Header() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  // メニュー開時はスクロールをロック
+  // メニュー開時はスクロールをロック。Esc キーでも閉じられるように
   useEffect(() => {
     document.body.style.overflow = menuOpen ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    if (!menuOpen) return () => { document.body.style.overflow = '' }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
+    }
   }, [menuOpen])
 
   return (
@@ -201,10 +207,8 @@ export function Header() {
       <div className="h-[3px] bg-accent w-full" />
 
       {/* ヘッダー本体 */}
-      <div
-        className="container-content flex items-center justify-between transition-[padding] duration-200 ease-out"
-        style={{ paddingBlock: scrolled ? '10px' : '16px' }}
-      >
+      {/* 高さはスクロールしても変えない（縮めると本文が上下に動き、レイアウトのずれ＝CLS になる） */}
+      <div className="container-content flex items-center justify-between py-1.5 md:py-2.5">
         {/* ロゴ */}
         <Link
           href="/"
@@ -222,14 +226,15 @@ export function Header() {
         </nav>
 
         {/* アクション群 */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center">
           <ThemeToggle />
 
           {/* ハンバーガーボタン（モバイルのみ） */}
           <button
-            className="md:hidden w-8 h-8 flex items-center justify-center text-text-primary cursor-pointer"
+            className="md:hidden w-11 h-11 -mr-2.5 flex items-center justify-center text-text-primary cursor-pointer"
             onClick={() => setMenuOpen(!menuOpen)}
             aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
             aria-label={menuOpen ? 'メニューを閉じる' : 'メニューを開く'}
           >
             <HamburgerIcon open={menuOpen} />
@@ -241,13 +246,15 @@ export function Header() {
       <LeagueTabs />
 
       {/* モバイルメニュー（スライドダウン） */}
+      {/* 閉じているときは inert にして、見えないリンクに Tab で入らないようにする */}
       <div
-        className="md:hidden overflow-hidden bg-bg border-b border-border transition-all duration-300 ease-in-out"
+        id="mobile-menu"
+        className="md:hidden overflow-hidden bg-bg border-b border-border transition-[max-height,opacity] duration-300 ease-in-out"
         style={{
           maxHeight: menuOpen ? '320px' : '0px',
           opacity: menuOpen ? 1 : 0,
         }}
-        aria-hidden={!menuOpen}
+        inert={!menuOpen}
       >
         <nav className="container-content py-2 flex flex-col" aria-label="モバイルナビゲーション">
           {NAV_ITEMS.map((item) => (

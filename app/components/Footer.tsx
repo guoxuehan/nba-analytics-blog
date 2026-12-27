@@ -65,7 +65,7 @@ export function Footer() {
           </nav>
 
           {/* SNSリンク */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1 shrink-0 -ml-3 md:ml-0">
             {SOCIAL_LINKS.map((link) => (
               <a
                 key={link.label}
@@ -73,7 +73,7 @@ export function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={link.label}
-                className="w-8 h-8 flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors duration-150"
+                className="w-11 h-11 flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors duration-150"
               >
                 {link.icon}
               </a>
@@ -86,23 +86,24 @@ export function Footer() {
           <p className="text-[12px] text-text-secondary">
             © {year} SPORTS ACADEMIA. All rights reserved.
           </p>
-          <nav className="flex flex-wrap gap-x-5 gap-y-1" aria-label="ポリシーリンク">
-            <Link href="/about" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+          {/* 小さい文字のリンクが詰まって並ぶので、上下に余白を足して押しやすくする */}
+          <nav className="flex flex-wrap gap-x-5" aria-label="ポリシーリンク">
+            <Link href="/about" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               編集部について
             </Link>
-            <Link href="/editorial-policy" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+            <Link href="/editorial-policy" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               編集方針
             </Link>
-            <Link href="/feed.xml" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+            <Link href="/feed.xml" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               RSS
             </Link>
-            <Link href="/privacy-policy" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+            <Link href="/privacy-policy" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               プライバシーポリシー
             </Link>
-            <Link href="/contact" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+            <Link href="/contact" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               お問い合わせ
             </Link>
-            <Link href="/disclaimer" className="text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
+            <Link href="/disclaimer" className="inline-block py-2 text-[12px] text-text-secondary hover:text-text-primary transition-colors duration-150">
               免責事項
             </Link>
           </nav>
