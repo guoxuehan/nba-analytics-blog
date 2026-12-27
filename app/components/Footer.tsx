@@ -10,11 +10,11 @@ const NAV_ITEMS = [
 ]
 
 // 外部のアカウント。実在のアカウントだけを並べる（以前は X・YouTube のトップページにつながっていた）。
-// X は記事の告知に使っているアカウント（Buffer に連携済み）。YouTube はチャンネルがないので出さない
+// X は公式アカウント @sa_analytics（記事の告知にも使っている）。YouTube はチャンネルがないので出さない
 const SOCIAL_LINKS = [
   {
-    label: 'X（@umeboshi_nba）',
-    href: 'https://x.com/umeboshi_nba',
+    label: 'SPORTS ACADEMIA の X（@sa_analytics）',
+    href: 'https://x.com/sa_analytics',
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.74l7.73-8.835L1.254 2.25H8.08l4.259 5.629L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77z" />
