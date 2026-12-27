@@ -16,7 +16,7 @@ import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import { createClient } from '@supabase/supabase-js'
-import { LABELS, appendSummary, commentIssue, ensureLabels, gh, ghJson, todayJST } from './_lib'
+import { LABELS, appendSummary, commentIssue, ensureLabels, gh, ghJson, todayJST, withBodyFile } from './_lib'
 import { REPROMOTE_MARK } from './post-insights'
 
 const DRY_RUN = process.env.DRY_RUN === '1'
@@ -28,6 +28,12 @@ export type Channel = {
   /** 投稿前の長さチェック。問題があれば理由を返す */
   check: (text: string) => string | null
   post: (text: string, article: Article, opts?: PostOptions) => Promise<string>
+  /** 公開時刻に合わせて予約投稿する（Buffer 経由の X だけ）。予約した投稿の id を返す */
+  schedule?: (text: string, article: Article, dueAt: Date) => Promise<string>
+  /** 予約した投稿の結果。sent なら投稿の URL、error なら理由 */
+  scheduled?: (id: string) => Promise<{ status: string; link: string | null; error: string | null }>
+  /** 予約した投稿を取り消す（予約の記録に失敗したとき、二重投稿を防ぐため） */
+  unschedule?: (id: string) => Promise<void>
 }
 /** aiGenerated: AI が書いた投稿か（既定 true）。決まった型に数字を入れるだけの投稿（試合速報）は false */
 export type PostOptions = { aiGenerated?: boolean }
@@ -251,7 +257,14 @@ async function bufferUploadImage(apiKey: string, organizationId: string, image: 
  * X への投稿の形: 1投稿目は図（記事のサムネイル）と結論の文だけ、記事のリンクは返信（2投稿目）に置く。
  * X は外部リンクのある投稿をおすすめ欄で広げにくいため（2026-12）。AI で作った投稿であることも示す
  */
-export function bufferThreadInput(text: string, url: string | undefined, channelId: string, assetId: string | null, aiGenerated = true) {
+export function bufferThreadInput(
+  text: string,
+  url: string | undefined,
+  channelId: string,
+  assetId: string | null,
+  aiGenerated = true,
+  dueAt?: Date,
+) {
   const lead = url ? text.split(url).join('').replace(/\n{3,}/g, '\n\n').trim() : text
   const assets = assetId ? [{ image: { id: assetId } }] : []
   const thread = url
@@ -264,7 +277,7 @@ export function bufferThreadInput(text: string, url: string | undefined, channel
     text: lead,
     channelId,
     schedulingType: 'automatic',
-    mode: 'shareNow',
+    ...(dueAt ? { mode: 'customScheduled', dueAt: dueAt.toISOString() } : { mode: 'shareNow' }),
     aiAssisted: aiGenerated,
     assets,
     metadata: { twitter: { thread, isAiGenerated: aiGenerated } },
@@ -302,6 +315,42 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
     return pick
   }
 
+  /** Buffer に X の投稿を作る。dueAt があればその時刻に予約、なければすぐ投稿。投稿の id を返す */
+  async function create(text: string, article: Article, aiGenerated: boolean, dueAt?: Date): Promise<string> {
+    const t = await resolveTarget()
+    // 記事のサムネイルを添える（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
+    let assetId: string | null = null
+    const image = thumbnailOf(article.slug)
+    if (image) {
+      try {
+        assetId = await bufferUploadImage(apiKey, t.organizationId, image, `${article.slug}.jpg`)
+      } catch (err) {
+        console.warn(`  ⚠️  Buffer: サムネイルを上げられませんでした（画像なしで投稿します）: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+    const { createPost } = await bufferQuery<{ createPost: { post?: { id: string }; message?: string } }>(
+      apiKey,
+      `mutation ($input: CreatePostInput!) {
+        createPost(input: $input) {
+          ... on PostActionSuccess { post { id } }
+          ... on MutationError { message }
+        }
+      }`,
+      { input: bufferThreadInput(text, article.url || undefined, t.channelId, assetId, aiGenerated, dueAt) },
+    )
+    if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
+    return createPost.post.id
+  }
+
+  async function lookup(id: string) {
+    const { post } = await bufferQuery<{ post: { status: string; externalLink: string | null; error: { message: string } | null } }>(
+      apiKey,
+      'query ($id: PostId!) { post(input: { id: $id }) { status externalLink error { message } } }',
+      { id },
+    )
+    return { status: post.status, link: post.externalLink, error: post.error?.message ?? null }
+  }
+
   return {
     name: 'X',
     check: (text) => {
@@ -311,41 +360,20 @@ function bufferXChannel(apiKey: string, channelIdEnv?: string): Channel {
       return w > X_MAX_WEIGHT ? `X の上限を超えています（${w}/${X_MAX_WEIGHT}）` : null
     },
     post: async (text, article, opts) => {
-      const t = await resolveTarget()
-      // 記事のサムネイルを添える（タイムラインで目に留まるように）。失敗しても画像なしで投稿する
-      let assetId: string | null = null
-      const image = thumbnailOf(article.slug)
-      if (image) {
-        try {
-          assetId = await bufferUploadImage(apiKey, t.organizationId, image, `${article.slug}.jpg`)
-        } catch (err) {
-          console.warn(`  ⚠️  Buffer: サムネイルを上げられませんでした（画像なしで投稿します）: ${err instanceof Error ? err.message : err}`)
-        }
-      }
-      const { createPost } = await bufferQuery<{ createPost: { post?: { id: string }; message?: string } }>(
-        apiKey,
-        `mutation ($input: CreatePostInput!) {
-          createPost(input: $input) {
-            ... on PostActionSuccess { post { id } }
-            ... on MutationError { message }
-          }
-        }`,
-        { input: bufferThreadInput(text, article.url || undefined, t.channelId, assetId, opts?.aiGenerated ?? true) },
-      )
-      if (!createPost.post) throw new Error(`Buffer createPost: ${createPost.message ?? '不明なエラー'}`)
       // 投稿されるまで待って、X の投稿の URL を得る（最大およそ1分）
-      const id = createPost.post.id
+      const id = await create(text, article, opts?.aiGenerated ?? true)
       for (const wait of [3, 5, 8, 12, 15, 20]) {
         await new Promise((r) => setTimeout(r, wait * 1000))
-        const { post } = await bufferQuery<{ post: { status: string; externalLink: string | null; error: { message: string } | null } }>(
-          apiKey,
-          'query ($id: PostId!) { post(input: { id: $id }) { status externalLink error { message } } }',
-          { id },
-        )
-        if (post.status === 'sent') return post.externalLink ?? `（Buffer の投稿 ${id}。X の URL は取得できず）`
-        if (post.status === 'error') throw new Error(`Buffer から X への投稿に失敗: ${post.error?.message ?? '理由不明'}`)
+        const post = await lookup(id)
+        if (post.status === 'sent') return post.link ?? `（Buffer の投稿 ${id}。X の URL は取得できず）`
+        if (post.status === 'error') throw new Error(`Buffer から X への投稿に失敗: ${post.error ?? '理由不明'}`)
       }
       return `（Buffer の投稿 ${id}。送信待ちのまま。Buffer の画面で確認してください）`
+    },
+    schedule: (text, article, dueAt) => create(text, article, true, dueAt),
+    scheduled: lookup,
+    unschedule: async (id) => {
+      await bufferQuery(apiKey, 'mutation ($id: PostId!) { deletePost(input: { id: $id }) { __typename } }', { id })
     },
   }
 }
@@ -370,6 +398,12 @@ export function ghRetry(run: () => string, waits = [5_000, 15_000]): string {
 }
 const ghR = (args: string[]) => ghRetry(() => gh(args))
 const commentR = (num: number, body: string) => ghRetry(() => (commentIssue(num, body), ''))
+
+/** X を公開時刻に予約した印（配信Issueの本文に残す）。予約は公開の何分後か・何時間先まで予約するか */
+const X_SCHEDULED_MARK = (id: string) => `<!-- x-scheduled: ${id} -->`
+export const scheduledXId = (body: string) => body.match(/<!-- x-scheduled: ([a-f0-9]{24}) -->/)?.[1] ?? null
+const SCHEDULE_DELAY_MS = 2 * 60 * 1000
+const SCHEDULE_AHEAD_MS = 36 * 3600 * 1000
 
 function parsePromo(body: string): { slug: string; text: string } | null {
   const slug = body.match(/\/articles\/([a-z0-9-]+)/)?.[1]
@@ -450,19 +484,18 @@ async function main() {
   const dailyLimit = Math.max(0, parseInt(process.env.SOCIAL_DAILY_POST_LIMIT || (usesX ? '1' : '3'), 10))
   if (!DRY_RUN) ensureLabels()
 
+  // 上限に達していても、これから公開される記事の X の予約（下）は続ける
   const remaining = dailyLimit - postedToday()
-  if (remaining <= 0) {
-    console.log(`📣 本日の投稿上限（${dailyLimit}本）に達しています`)
-    return
-  }
+  if (remaining <= 0) console.log(`📣 本日の投稿上限（${dailyLimit}本）に達しています`)
 
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
   const promos = ghJson<PromoIssue[]>([
     'issue', 'list', '--state', 'open', '--label', LABELS.promo, '--json', 'number,title,body', '--limit', '30',
   ])
 
-  // 公開時刻を過ぎたものを、公開が古い順に
+  // 公開時刻を過ぎたものを、公開が古い順に。これから公開されるものは X の予約の対象
   const ready: { issue: PromoIssue; text: string; article: Article; publishedAt: string }[] = []
+  const upcoming: { issue: PromoIssue; text: string; article: Article; publishedAt: string }[] = []
   for (const issue of promos) {
     const promo = parsePromo(issue.body)
     if (!promo) {
@@ -474,9 +507,10 @@ async function main() {
       .select('title, excerpt, published_at, published')
       .eq('slug', promo.slug)
       .maybeSingle()
-    if (!data?.published || !data.published_at || new Date(data.published_at) > new Date()) continue
+    if (!data?.published || !data.published_at) continue
     const url = promo.text.match(/https?:\/\/\S+/)?.[0] ?? ''
-    ready.push({ issue, text: promo.text, article: { title: data.title, excerpt: data.excerpt, url, slug: promo.slug }, publishedAt: data.published_at })
+    const item = { issue, text: promo.text, article: { title: data.title, excerpt: data.excerpt, url, slug: promo.slug }, publishedAt: data.published_at }
+    ;(new Date(data.published_at) > new Date() ? upcoming : ready).push(item)
   }
   // 新しい記事の告知を先に、再告知はその日の枠が余ったときだけ（それぞれ公開が古い順）
   const isRe = (i: PromoIssue) => (i.body.includes(REPROMOTE_MARK) ? 1 : 0)
@@ -498,9 +532,47 @@ async function main() {
     return { text: article.url ? text.split(article.url).join(url) : text, article: { ...article, url } }
   }
 
-  let postedNew = 0
   const summary: string[] = [`### 📣 SNS 自動投稿（${channels.map((c) => c.name).join('・') || '投稿先なし'}）`]
-  for (const { issue, text, article } of ready.slice(0, remaining)) {
+
+  /**
+   * X（Buffer 経由）は、これから公開される記事の告知を公開時刻ちょうどに予約しておく。
+   * GitHub の定期実行（毎時）は間引かれて実際は3〜9時間おきにしか動かず、公開から告知まで数時間遅れていたため（2026-12）。
+   * 予約した投稿の id は配信Issueの本文に印として残し、公開後の実行では X に投稿し直さず、予約の結果だけ確かめる
+   */
+  const xSched = channels.find((c) => c.schedule)
+  if (xSched && !DRY_RUN) {
+    for (const { issue, text, article, publishedAt } of upcoming) {
+      if (scheduledXId(issue.body)) continue
+      const dueAt = new Date(new Date(publishedAt).getTime() + SCHEDULE_DELAY_MS)
+      if (dueAt.getTime() - Date.now() > SCHEDULE_AHEAD_MS) continue // 先すぎる予約はしない（記事の差し替えに備える）
+      const t = tagged(text, article, xSched.name)
+      if (xSched.check(t.text)) continue // 長すぎる文は、公開後の実行で「要確認」にする
+      let id: string
+      try {
+        id = await xSched.schedule!(t.text, t.article, dueAt)
+      } catch (err) {
+        // 予約できなくても、公開後の実行でこれまでどおり投稿する
+        console.warn(`⚠️  #${issue.number} X の予約に失敗（公開後に通常どおり投稿します）: ${err instanceof Error ? err.message : err}`)
+        continue
+      }
+      try {
+        withBodyFile(`${issue.body}\n\n${X_SCHEDULED_MARK(id)}`, (file) => ghR(['issue', 'edit', String(issue.number), '--body-file', file]))
+        console.log(`🗓 #${issue.number} X を ${dueAt.toISOString()} に予約（Buffer ${id}）`)
+        summary.push(`- 🗓 #${issue.number} X を予約: ${dueAt.toISOString()}（Buffer ${id}）`)
+      } catch (err) {
+        // 印を残せないと公開後に X へもう一度投稿してしまうので、予約を取り消す
+        console.error(`❌ #${issue.number} 予約の記録に失敗したので、予約を取り消します: ${err instanceof Error ? err.message.split('\n')[0] : err}`)
+        await xSched.unschedule!(id).catch((e) => {
+          console.error(`❌ #${issue.number} 予約の取り消しにも失敗。Buffer の投稿 ${id} を手で消してください: ${e instanceof Error ? e.message : e}`)
+          summary.push(`- ❌ #${issue.number} Buffer の予約 ${id} を手で消してください（記録も取り消しも失敗）`)
+        })
+        process.exitCode = 1
+      }
+    }
+  }
+
+  let postedNew = 0
+  for (const { issue, text, article } of ready.slice(0, Math.max(0, remaining))) {
     const problems = channels.map((c) => c.check(tagged(text, article, c.name).text)).filter(Boolean) as string[]
     if (problems.length > 0) {
       const msg = `${problems.join(' / ')}。短くしてから \`${LABELS.promo}\` を付け直してください。`
@@ -532,8 +604,16 @@ async function main() {
 
     const results: string[] = []
     const errors: string[] = []
+    const xId = scheduledXId(issue.body)
     for (const channel of channels) {
       try {
+        // 公開時刻に予約済みなら投稿し直さず、予約の結果を確かめる
+        if (xId && channel.scheduled) {
+          const r = await channel.scheduled(xId)
+          if (r.status === 'error') throw new Error(`予約した投稿が失敗（Buffer ${xId}）: ${r.error ?? '理由不明'}`)
+          results.push(`${channel.name}: ${r.status === 'sent' ? (r.link ?? `Buffer ${xId}`) : `予約済み（Buffer ${xId}、${r.status}）`}`)
+          continue
+        }
         const t = tagged(text, article, channel.name)
         results.push(`${channel.name}: ${await channel.post(t.text, t.article)}`)
       } catch (err) {

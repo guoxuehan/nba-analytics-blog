@@ -28,6 +28,7 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  actions: write # SNS 自動投稿のワークフローを起動するため
 
 jobs:
   publish:
@@ -86,3 +87,10 @@ jobs:
           }
           process.exit(failed ? 1 : 0)
           "
+
+      # 配信案ができたらすぐ SNS 自動投稿を動かし、X の告知を記事の公開時刻に予約させる。
+      # 毎時の定期実行は GitHub に間引かれて3〜9時間おきになり、告知が公開から数時間遅れていたため（2026-12）
+      - name: 🗓 SNS 自動投稿を起動（X の告知を公開時刻に予約）
+        if: inputs.unpublish == ''
+        continue-on-error: true
+        run: gh workflow run newsroom-social.yml --ref master
