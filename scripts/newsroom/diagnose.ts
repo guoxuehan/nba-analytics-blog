@@ -25,6 +25,16 @@ async function post<T>(url: string, token: string, body: object): Promise<T> {
 
 async function main() {
   const days = parseInt(process.env.DAYS || '90', 10)
+  // 順位表の項目（チームページで使える項目の確認用）
+  try {
+    const espn = (await (await fetch('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings')).json()) as {
+      children?: { name: string; standings: { entries: { team: { abbreviation: string }; stats: object[] }[] } }[]
+    }
+    const e = espn.children?.[0]?.standings.entries[0]
+    out('espn_entry', { team: e?.team.abbreviation, stats: e?.stats })
+  } catch (err) {
+    console.warn('ESPN', err)
+  }
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
   if (!raw) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON が未設定')
   const token = await getAccessToken(JSON.parse(raw) as ServiceAccount)
