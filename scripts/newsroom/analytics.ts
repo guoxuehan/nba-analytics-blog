@@ -18,7 +18,11 @@ export type AnalyticsReport = {
     pageViews: number
     pageViewsPrev: number
     channels: { name: string; sessions: number }[]
-    topPages: { path: string; title: string; views: number }[]
+    /**
+     * よく読まれた記事。ボットの一瞬のアクセスで順位が動かないよう、読まれた時間（エンゲージメント時間）の順に並べる。
+     * 「記事が見つかりません」（非公開・削除済みの記事）と、読まれた時間が0秒の記事は除く
+     */
+    topPages: { path: string; title: string; views: number; engagedSeconds: number }[]
     /** 記事内の「関連商品を探す」リンクのクリック数（GA4 の affiliate_click イベント） */
     affiliateClicks: number
   }
@@ -102,10 +106,11 @@ async function fetchGa(token: string, propertyId: string, { days, top }: Options
     googlePost<GaReport>(url, token, {
       dateRanges: [thisWeek],
       dimensions: [{ name: 'pagePath' }, { name: 'pageTitle' }],
-      metrics: [{ name: 'screenPageViews' }],
+      metrics: [{ name: 'screenPageViews' }, { name: 'userEngagementDuration' }],
       dimensionFilter: { filter: { fieldName: 'pagePath', stringFilter: { matchType: 'BEGINS_WITH', value: '/articles/' } } },
-      orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-      limit: top,
+      orderBys: [{ metric: { metricName: 'userEngagementDuration' }, desc: true }],
+      // 404 や 0 秒の行を除いたあとに top 本残るよう、多めに取る
+      limit: top * 5,
     }),
     googlePost<GaReport>(url, token, {
       dateRanges: [thisWeek],
@@ -125,12 +130,28 @@ async function fetchGa(token: string, propertyId: string, { days, top }: Options
       sessions: Number(r.metricValues[0].value),
     })),
     affiliateClicks: num(affiliate, 0),
-    topPages: (pages.rows ?? []).map((r) => ({
+    topPages: toTopPages(pages, top),
+  }
+}
+
+/** 非公開・削除済みの記事（404）のページタイトル */
+const NOT_FOUND_TITLE = /^記事が見つかりません/
+
+/**
+ * GA4 の記事ページの行を「よく読まれた記事」にする。
+ * ボットは滞在0秒で PV だけを増やすので、読まれた時間の順に並べ、0秒の記事と 404 のページを除く
+ */
+export function toTopPages(report: GaReport, top: number): NonNullable<AnalyticsReport['ga']>['topPages'] {
+  return (report.rows ?? [])
+    .map((r) => ({
       path: r.dimensionValues![0].value,
       title: r.dimensionValues![1].value.replace(/\s*\|\s*(?:NBA COURT VISION|SPORTS ACADEMIA)$/, ''),
       views: Number(r.metricValues[0].value),
-    })),
-  }
+      engagedSeconds: Math.round(Number(r.metricValues[1]?.value ?? 0)),
+    }))
+    .filter((p) => p.engagedSeconds > 0 && !NOT_FOUND_TITLE.test(p.title))
+    .sort((a, b) => b.engagedSeconds - a.engagedSeconds || b.views - a.views)
+    .slice(0, top)
 }
 
 // ─── Search Console ──────────────────────────────────────────────────

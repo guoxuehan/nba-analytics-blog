@@ -174,7 +174,11 @@ async function main() {
       '公開した記事:',
       ...(live.length ? live.map((a) => `- [${CATEGORY_LABELS[a.category] ?? a.category}] ${a.title}`) : ['（なし）']),
       ...(analytics?.ga?.topPages.length
-        ? ['', 'よく読まれた記事（GA4・PV）:', ...analytics.ga.topPages.map((p) => `- ${p.title}: ${p.views}`)]
+        ? [
+            '',
+            'よく読まれた記事（GA4。読まれた時間の長い順。ボットの0秒アクセスと非公開の記事は除外）:',
+            ...analytics.ga.topPages.map((p) => `- ${p.title}: 読まれた時間 計${p.engagedSeconds}秒 / ${p.views}PV`),
+          ]
         : []),
       ...(analytics?.gsc?.topQueries.length
         ? [
@@ -215,10 +219,12 @@ async function main() {
     ...followers.section,
     ...(analytics?.ga?.topPages.length
       ? [
-          '## よく読まれた記事（GA4・今週）',
-          '| 記事 | PV |',
-          '|---|---|',
-          ...analytics.ga.topPages.map((p) => `| [${p.title.replace(/\|/g, '｜')}](https://sports-academia.com${p.path}) | ${p.views} |`),
+          '## よく読まれた記事（GA4・今週。読まれた時間の長い順）',
+          '| 記事 | 読まれた時間 | PV |',
+          '|---|---|---|',
+          ...analytics.ga.topPages.map(
+            (p) => `| [${p.title.replace(/\|/g, '｜')}](https://sports-academia.com${p.path}) | ${p.engagedSeconds}秒 | ${p.views} |`,
+          ),
           '',
         ]
       : []),

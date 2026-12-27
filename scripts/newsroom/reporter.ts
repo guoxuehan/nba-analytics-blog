@@ -496,7 +496,10 @@ export async function run(): Promise<number[]> {
   const analytics = await fetchAnalytics({ days: 28, top: 10 }).catch(() => null)
   const demand = [
     ...(analytics?.ga?.topPages.length
-      ? ['よく読まれた記事（GA4・直近28日のPV）:', ...analytics.ga.topPages.map((p) => `- ${p.title}: ${p.views}`)]
+      ? [
+          'よく読まれた記事（GA4・直近28日。ボットを除くため、読まれた時間の長い順。非公開の記事は含まない）:',
+          ...analytics.ga.topPages.map((p) => `- ${p.title}: 読まれた時間 計${p.engagedSeconds}秒 / ${p.views}PV`),
+        ]
       : []),
     ...(analytics?.gsc?.topQueries.length
       ? [
