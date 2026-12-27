@@ -18,3 +18,14 @@ NBAの3ポイント依存は、いつ、何をきっかけに加速したのか�
 
 ## 編集部のコメント
 - github-actions: 🧑‍💼 **編集長: 採用**（優先度 1） 定番枠の本命で、直近28日で最もPVの多いテーマ。導入年や年ごとの平均試投数など柱の数字は冒頭に列挙し、確信が持てないものは書かない。今季の成績や昨夜の試合には触れないこと。 ライターに執筆を依頼しました。
+
+## 本文で計算・確認した値（2026-12-27 追記）
+記事の公開前チェック（scripts/verify）で、取材データの行に見当たらなかった本文の数字を、計算または出典で確かめて残す。記事の本文は変えていない。
+```text
+[確認 Basketball-Reference リーグ平均（2026-12-27 確認） https://www.basketball-reference.com/leagues/NBA_stats_per_game.html] 3Pの記録は1979-80シーズンから
+[確認 CBS Sports（2026-12-27 確認） https://www.cbssports.com/nba/news/what-the-shortened-nba-3-point-line-of-the-mid-1990s-says-about-the-future-of-long-range-shooting] 1994-95シーズンから3シーズン（〜1996-97）、3Pラインを一律22フィートに短縮
+[確認 Spokesman-Review 1997-06-28（2026-12-27 確認） https://www.spokesman.com/stories/1997/jun/28/shooting-treys-just-got-harder/] 1997年6月に理事会が3Pラインを元の23フィート9インチ（コーナー以外）に戻すことを承認（1997-98シーズンから）
+[確認 The Ringer 2018-10-30（2026-12-27 確認） https://www.theringer.com/nba/2018/10/30/18038802/nba-defense-offensive-boom] 2004-05シーズンにハンドチェックの取り締まりを強化（本文の「2000年代半ば」はこの頃を指す）
+[確認 statscrew.com（2026-12-27 確認） https://www.statscrew.com/basketball/stats/p-curryst01] カリー 2014-15 80試合で286本、2015-16 79試合で402本
+[計算] 「導入から約25年」: 1979-80→2004-05
+```
