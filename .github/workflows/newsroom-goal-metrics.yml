@@ -24,7 +24,7 @@ permissions:
 jobs:
   goal-metrics:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20 # URL検査60本で6〜7分かかる
     env:
       DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
