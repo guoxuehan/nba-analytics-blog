@@ -3,6 +3,7 @@
 export const revalidate = 3600
 
 import type { Metadata } from 'next'
+import { tagPath } from '@/lib/tag-url'
 import { notFound, permanentRedirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -329,7 +330,7 @@ export default async function ArticlePage({
                         const team = findTeamByTag(tag)
                         if (team) return `/teams/${team.slug}`
                         const player = findPlayerByTag(tag)
-                        return player ? `/players/${player.slug}` : `/tag/${encodeURIComponent(tag)}`
+                        return player ? `/players/${player.slug}` : tagPath(tag)
                       })()}
                       className="px-3 py-2 text-[12px] font-bold uppercase tracking-wider text-text-secondary border border-border hover:border-accent hover:text-accent transition-colors duration-150 font-heading"
                       style={{ borderRadius: '2px' }}
