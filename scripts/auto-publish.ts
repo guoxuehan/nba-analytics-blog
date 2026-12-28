@@ -9,7 +9,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as dotenv from 'dotenv'
 import { fileURLToPath } from 'url'
-import { createClient } from '@supabase/supabase-js'
+import { createWriteClient } from '../lib/supabase-write'
 import { parseDraft } from './_parse-draft'
 import type { DraftMeta } from './_parse-draft'
 import { stripCharts } from '../lib/chart'
@@ -149,7 +149,8 @@ export async function run(): Promise<{ published: number; needsReview: number; s
     throw new Error('Supabase環境変数（NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY）が設定されていません')
   }
 
-  const supabase = createClient(supabaseUrl, supabaseKey)
+  // 記事の追加は公開キーではできないので、Edge Function 経由（lib/supabase-write.ts）
+  const supabase = createWriteClient()
 
   const intervalHours = Math.max(
     1,

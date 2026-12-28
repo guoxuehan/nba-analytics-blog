@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Supabase Edge Functions（Deno）は別の実行環境なので、Next.js の lint の対象外
+    "supabase/functions/**",
   ]),
 ]);
 

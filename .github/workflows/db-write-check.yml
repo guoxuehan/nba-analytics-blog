@@ -1,0 +1,26 @@
+name: "点検: Supabase の書き込み"
+
+# 記事の書き込みが Edge Function「db-write」経由で動くか、公開キーでは書き換えられないかを確かめる（手動実行）
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # Edge Function を GitHub の OIDC で認証するため
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - name: 🔐 点検
+        run: npx tsx scripts/newsroom/db-write-check.ts

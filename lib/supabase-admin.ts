@@ -1,11 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createWriteClient } from './supabase-write'
 
-// anon key + RLS で管理操作を行う
-export function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !key) {
-    throw new Error('Supabase環境変数が設定されていません')
-  }
-  return createClient(url, key)
+// 管理画面の操作（記事の編集・削除、お問い合わせ・コメントの管理、画像のアップロード）。
+// 公開キーではできないので、Edge Function「db-write」を通す（lib/supabase-write.ts）。
+// サーバー側（Server Action・Route Handler）だけで使う
+export function getSupabaseAdmin(): SupabaseClient {
+  return createWriteClient()
 }

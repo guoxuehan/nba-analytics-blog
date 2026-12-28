@@ -29,6 +29,7 @@ permissions:
   contents: read
   issues: write
   actions: write # SNS 自動投稿のワークフローを起動するため
+  id-token: write # Supabase への書き込み（Edge Function db-write）を GitHub の OIDC で認証するため
 
 jobs:
   publish:
@@ -75,18 +76,7 @@ jobs:
         if: inputs.unpublish != ''
         env:
           SLUGS: ${{ inputs.unpublish }}
-        run: |
-          node --input-type=module -e "
-          import { createClient } from '@supabase/supabase-js'
-          const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-          let failed = 0
-          for (const slug of process.env.SLUGS.split(/\\s+/).filter(Boolean)) {
-            const { data, error } = await sb.from('articles').update({ published: false, updated_at: new Date().toISOString() }).eq('slug', slug).select('slug, published')
-            if (error || !data?.length) { console.error('❌ ' + slug + ': ' + (error?.message ?? '記事が見つからないか、更新が許可されていません')); failed++ }
-            else console.log('🙈 非公開: ' + slug + '（published=' + data[0].published + '）')
-          }
-          process.exit(failed ? 1 : 0)
-          "
+        run: npx tsx scripts/newsroom/unpublish.ts
 
       # 配信案ができたらすぐ SNS 自動投稿を動かし、X の告知を記事の公開時刻に予約させる。
       # 毎時の定期実行は GitHub に間引かれて3〜9時間おきになり、告知が公開から数時間遅れていたため（2026-12）

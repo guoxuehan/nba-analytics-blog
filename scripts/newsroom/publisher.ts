@@ -7,7 +7,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { createClient } from '@supabase/supabase-js'
+import { createWriteClient } from '../../lib/supabase-write'
 import { logUsageSummary } from '../auto-generate'
 import { VALID_CATEGORIES } from '../auto-publish'
 import { ARTICLES_DIR, ArticleFile, appendSummary, gh, readArticle } from './_lib'
@@ -31,7 +31,8 @@ async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) throw new Error('Supabase の環境変数が設定されていません')
-  const supabase = createClient(url, key)
+  // 記事の追加・更新は公開キーではできないので、Edge Function 経由（GitHub の OIDC で認証）
+  const supabase = createWriteClient()
   const intervalMs = Math.max(0, parseFloat(process.env.PUBLISH_INTERVAL_HOURS ?? '4')) * 3600 * 1000
 
   if (!fs.existsSync(ARTICLES_DIR)) {
