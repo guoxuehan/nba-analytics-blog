@@ -124,7 +124,7 @@ export async function saveArticleAction(input: ArticleFormData): Promise<SaveRes
     revalidatePath('/')
     revalidatePath(`/articles/${data.slug}`)
     revalidatePath('/category/[category]', 'page')
-    revalidatePath('/tag/[tag]', 'page')
+    revalidatePath('/tags/[key]', 'page')
     return { success: true, id: data.id }
   }
 
@@ -141,7 +141,7 @@ export async function saveArticleAction(input: ArticleFormData): Promise<SaveRes
     revalidatePath('/')
     revalidatePath(`/articles/${data.slug}`)
     revalidatePath('/category/[category]', 'page')
-    revalidatePath('/tag/[tag]', 'page')
+    revalidatePath('/tags/[key]', 'page')
   }
   return { success: true, id: created.id }
 }
@@ -164,7 +164,7 @@ export async function deleteArticleAction(id: string): Promise<{ error?: string 
   revalidatePath('/admin/articles')
   revalidatePath('/')
   revalidatePath('/category/[category]', 'page')
-  revalidatePath('/tag/[tag]', 'page')
+  revalidatePath('/tags/[key]', 'page')
   if (article?.slug) revalidatePath(`/articles/${article.slug}`)
   return {}
 }

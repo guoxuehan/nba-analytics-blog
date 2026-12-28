@@ -117,7 +117,7 @@ test.describe('記事ページ内リンク確認', () => {
 
     await page.goto(firstArticle)
     const tagHrefs = await page.$$eval(
-      'a[href^="/tag/"]',
+      'a[href^="/tags/"]',
       (anchors) => anchors.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''),
     )
     const unique = [...new Set(tagHrefs)]
