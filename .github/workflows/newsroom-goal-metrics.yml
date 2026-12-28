@@ -1,0 +1,47 @@
+name: "経営企画: 目標の数字を記録"
+
+# 目標5つ（検索クリック・エンゲージしたセッション・登録率と孤立記事・公開本数・SNS経由の訪問）を毎日集め、
+# Supabase の site_metrics に1行書く（scripts/newsroom/goal-metrics.ts）。
+# GitHub に届かない週次点検のルーティンが、Supabase のコネクタで読むため。
+# 月曜10:07の週次点検より前に確実に終わるよう、毎朝早い時間に動かす（GitHub の定時実行は数時間遅れることがある）
+on:
+  schedule:
+    - cron: '13 19 * * *' # 毎日 日本時間 4:13
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Supabase に書かずに表示だけする'
+        type: boolean
+        default: false
+
+concurrency:
+  group: newsroom-goal-metrics
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  goal-metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
+      GSC_SITE_URL: ${{ vars.GSC_SITE_URL }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: 🎯 目標の数字を記録
+        run: npx tsx scripts/newsroom/goal-metrics.ts
