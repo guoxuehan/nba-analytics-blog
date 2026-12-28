@@ -4,7 +4,10 @@
  *   2. 関数経由で記事を書き換えられるか（最新の記事の updated_at を同じ値で上書きするだけ。中身は変わらない）
  *   3. 公開キー（anon）では記事を書き換えられず、お問い合わせも読めないか
  *   4. 本番サイト（Vercel の管理画面の経路）から Edge Function の認証が通るか（/api/health/db-write）
+ *   5. 下書き・非公開の記事: 公開キーでは読めず、関数経由（管理画面・公開処理と同じ読み方）では読めるか
+ *   6. タグの一覧（/tags/<key>）が開き、旧URL（/tag/<日本語>）が転送されるか
  */
+import { tagPath } from '../../lib/tag-url'
 import { createClient } from '@supabase/supabase-js'
 import { createWriteClient } from '../../lib/supabase-write'
 
@@ -60,6 +63,23 @@ async function main() {
   const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com').replace(/\/$/, '')
   const health = await fetch(`${site}/api/health/db-write?t=${Date.now()}`)
   check(health.ok, `本番サイトからの認証（Vercel OIDC）: ${health.status} ${await health.text()}`)
+
+  // 5. 下書き・非公開の記事
+  const anonClient = createClient(url, anonKey)
+  const { count: anonDrafts } = await anonClient.from('articles').select('id', { count: 'exact', head: true }).eq('published', false)
+  results.push(`${(anonDrafts ?? 0) === 0 ? '🔒' : '⚠️'} 公開キーで読める下書き・非公開の記事: ${anonDrafts ?? 0}本`)
+  const { count: proxyDrafts, error: draftErr } = await write.from('articles').select('id', { count: 'exact', head: true }).eq('published', false)
+  check(!draftErr && typeof proxyDrafts === 'number', `関数経由で読める下書き・非公開の記事（管理画面と同じ読み方）: ${draftErr?.message ?? `${proxyDrafts}本`}`)
+
+  // 6. タグの一覧
+  const { data: tagged } = await anonClient.from('articles').select('tags').eq('published', true).not('tags', 'is', null).limit(20)
+  const tag = (tagged ?? []).flatMap((r: { tags: string[] | null }) => r.tags ?? []).find((t) => /[^\x00-\x7f]/.test(t))
+  if (tag) {
+    const page = await fetch(`${site}${tagPath(tag)}`)
+    check(page.ok, `タグの一覧（#${tag} → ${tagPath(tag)}）: ${page.status}`)
+    const old = await fetch(`${site}/tag/${encodeURIComponent(tag)}`, { redirect: 'manual' })
+    check([301, 308].includes(old.status) && (old.headers.get('location') ?? '').endsWith(tagPath(tag)), `旧URL（/tag/${tag}）の転送: ${old.status} → ${old.headers.get('location')}`)
+  }
 
   console.log(results.join('\n'))
   if (process.env.GITHUB_STEP_SUMMARY) {
