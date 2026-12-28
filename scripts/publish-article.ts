@@ -6,7 +6,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as readline from 'readline'
 import * as dotenv from 'dotenv'
-import { createClient } from '@supabase/supabase-js'
+import { createWriteClient } from '../lib/supabase-write'
 import { parseDraft } from './_parse-draft'
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
@@ -61,7 +61,8 @@ async function main() {
     process.exit(1)
   }
 
-  const supabase = createClient(url, key)
+  // 記事の追加は公開キーではできないので、Edge Function 経由（GitHub Actions か Vercel の中でだけ書き込める）
+  const supabase = createWriteClient()
 
   // ── ファイルの特定 ───────────────────────────────────────────
   let filepath: string
