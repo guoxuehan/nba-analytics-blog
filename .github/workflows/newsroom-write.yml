@@ -17,6 +17,7 @@ permissions:
   issues: write
   pull-requests: write
   actions: write # 校閲ワークフローを起動するため
+  id-token: write # 非公開の記事も含めて slug の重複を確かめるため（Supabase の Edge Function を GitHub の OIDC で認証）
 
 jobs:
   write:

@@ -10,6 +10,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createClient } from '@supabase/supabase-js'
+import { createWriteClient } from '../../lib/supabase-write'
 import {
   LENGTH_RANGE,
   articleRules,
@@ -59,6 +60,14 @@ async function slugTaken(slug: string): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) return false
+  // 非公開にした記事も含めて確かめる。公開キーでは公開中の記事しか読めないので、Edge Function 経由で読む
+  // （GitHub の OIDC が使えないときは公開キーで、公開中の記事だけを確かめる）
+  try {
+    const { data, error } = await createWriteClient().from('articles').select('id').eq('slug', slug).maybeSingle()
+    if (!error) return !!data
+  } catch {
+    // 下の公開キーで確かめる
+  }
   const { data } = await createClient(url, key).from('articles').select('id').eq('slug', slug).maybeSingle()
   return !!data
 }
