@@ -3,6 +3,7 @@
  *   1. Edge Function「db-write」が GitHub の OIDC で認証できるか
  *   2. 関数経由で記事を書き換えられるか（最新の記事の updated_at を同じ値で上書きするだけ。中身は変わらない）
  *   3. 公開キー（anon）では記事を書き換えられず、お問い合わせも読めないか
+ *   4. 本番サイト（Vercel の管理画面の経路）から Edge Function の認証が通るか（/api/health/db-write）
  */
 import { createClient } from '@supabase/supabase-js'
 import { createWriteClient } from '../../lib/supabase-write'
@@ -54,6 +55,11 @@ async function main() {
     const { count } = await write.from('contacts').select('id', { count: 'exact', head: true })
     check(typeof count === 'number', `関数経由のお問い合わせの件数（管理画面と同じ読み方）: ${count}`)
   }
+
+  // 4. Vercel（管理画面の経路）
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://sports-academia.com').replace(/\/$/, '')
+  const health = await fetch(`${site}/api/health/db-write?t=${Date.now()}`)
+  check(health.ok, `本番サイトからの認証（Vercel OIDC）: ${health.status} ${await health.text()}`)
 
   console.log(results.join('\n'))
   if (process.env.GITHUB_STEP_SUMMARY) {
