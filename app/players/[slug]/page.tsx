@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArticleGrid } from '@/app/components/ArticleGrid'
 import { SITE_URL } from '@/lib/constants'
-import { PLAYERS, getPlayer, getPlayerPage } from '@/lib/players'
+import { PLAYERS, getPlayer, getPlayerPage, hasNoArticles } from '@/lib/players'
 
 export function generateStaticParams() {
   return PLAYERS.map((player) => ({ slug: player.slug }))
@@ -19,9 +19,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const player = getPlayer(slug)
   if (!player) return { title: '選手が見つかりません' }
   const description = `${player.ja}（${player.en}）に関する分析記事の一覧。SPORTS ACADEMIAがデータで読み解きます。`
+  // 記事が0本の選手ページは「記事はまだありません」だけになり、Google にソフト404と判定される（Search Console 2026-12-31）。
+  // 記事が付くまで検索には出さず、リンクはたどってもらう（サイトマップからも外している）
+  const noArticles = await hasNoArticles(player)
   return {
     title: `${player.ja}の分析記事`,
     description,
+    ...(noArticles ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: `${SITE_URL}/players/${player.slug}`,
       // alternates はレイアウトの値を丸ごと上書きするため、RSS もここで指定し直す

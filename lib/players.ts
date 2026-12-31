@@ -106,3 +106,13 @@ export async function getPlayerArticleCounts(): Promise<Map<string, number>> {
   const posts = await getRecentTaggedPosts()
   return new Map(PLAYERS.map((player) => [player.slug, posts.filter((post) => mentionsPlayer(player, post)).length]))
 }
+
+/**
+ * 記事が1本もない選手か。中身のない選手ページは Google にソフト404と判定されるので、検索とサイトマップから外す。
+ * 記事の一覧そのものが空のとき（データベースの読み出し失敗など）は判断できないので false（外さない）
+ */
+export async function hasNoArticles(player: Player): Promise<boolean> {
+  const posts = await getRecentTaggedPosts()
+  if (posts.length === 0) return false
+  return !posts.some((post) => mentionsPlayer(player, post))
+}

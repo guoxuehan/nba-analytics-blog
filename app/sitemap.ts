@@ -4,7 +4,7 @@ import { getPublishedForSitemap } from '@/lib/post-queries'
 import { SITE_URL } from '@/lib/constants'
 import { isValidSlug } from '@/lib/slug'
 import { TEAMS } from '@/lib/teams'
-import { PLAYERS } from '@/lib/players'
+import { PLAYERS, hasNoArticles } from '@/lib/players'
 
 // 1時間ごとに作り直す。指定しないとデプロイ時点の記事一覧のまま固定され、
 // 自動公開した新しい記事が検索エンジンに伝わらない
@@ -29,8 +29,17 @@ async function loadPosts() {
   }
 }
 
+/**
+ * 記事が1本以上ある選手。記事0本の選手ページは中身がなく、Google にソフト404と判定されるので載せない。
+ * 記事の一覧が読めないとき（hasNoArticles が false を返す）は、全選手を載せる（従来どおり）
+ */
+async function playersWithArticles() {
+  const empty = await Promise.all(PLAYERS.map((player) => hasNoArticles(player)))
+  return PLAYERS.filter((_, i) => !empty[i])
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await loadPosts()
+  const [posts, players] = await Promise.all([loadPosts(), playersWithArticles()])
 
   const staticPages: MetadataRoute.Sitemap = [
     {
@@ -68,7 +77,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'daily' as const,
       priority: 0.7,
     },
-    ...PLAYERS.map((player) => ({
+    ...players.map((player) => ({
       url: `${SITE_URL}/players/${player.slug}`,
       changeFrequency: 'weekly' as const,
       priority: 0.6,
